@@ -7,16 +7,16 @@ A learning and problem-solving platform for C programming and data structures. R
 | Track | Chapters | Problems | Flashcards |
 |---|---|---|---|
 | C programming | 17 | 243 | 80 |
-| Data structures and algorithms | 12 | 54 | 35 |
+| Data structures and algorithms | 12 | 154 | 35 |
 
 - **C programming**: the program skeleton, types, input and output, control flow, functions, arrays, strings, pointers, structs, memory, linked lists, debugging and common problem patterns.
-- **Data structures and algorithms**: recursion, complexity, abstract data types, binary search trees, AVL and other balanced trees, graphs (BFS, DFS, Dijkstra, Prim, Kruskal, topological order), sorting, heaps, hashing and tries. The chapters include live diagrams: a tree builder with AVL rotations, a graph stepper, a sort stepper, a heap and a hash table.
+- **Data structures and algorithms**: recursion, complexity, abstract data types, binary search trees, AVL and other balanced trees, graphs (BFS, DFS, Dijkstra, Bellman-Ford, Floyd-Warshall, Prim, Kruskal, topological order, strongly connected components, bridges), sorting, heaps, hashing and tries. The chapters include live diagrams: a tree builder with AVL rotations, a graph stepper, a sort stepper, a heap and a hash table.
 
 ## What you can do
 
 - **Learn**: chapters with numbered rules, code templates, traced examples and self-check questions. Highlight any text; highlights collect on the track page.
-- **Problems**: 297 problems with hidden tests, filterable by track, topic, level and status. Most give you a function to write while `main` stays hidden. Harder ones include large tests that only an efficient algorithm passes in time.
-- **Timed sets**: 22 mixed sets with a clock you choose.
+- **Problems**: 397 problems with hidden tests, filterable by track, topic, level and status. Most give you a function to write while `main` stays hidden. Harder ones include large tests that only an efficient algorithm passes in time.
+- **Timed sets**: 32 mixed sets with a clock you choose.
 - **Flashcards**: cards you know drop out; the rest come back.
 - **Playground**: run any C program with the same checks as the judge.
 
@@ -43,6 +43,7 @@ Then open `http://localhost:8000`.
 | `assets/app.js` | Routing and every view: tracks, chapters, problems, judge, timed sets, flashcards, playground |
 | `assets/widgets.js` | Interactive diagrams for the data structures chapters |
 | `assets/data.js` | Chapters, problems with tests, flashcards and timed sets |
+| `assets/tests-large.js` | The large hidden tests, loaded the first time a submission needs them |
 | `worker.js`, `cinterp.js` | The in-browser C runner |
 
 ## Licence

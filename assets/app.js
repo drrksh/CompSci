@@ -109,6 +109,28 @@
     armWatchdog(id);
     w.postMessage({ type: 'run', id: id, code: code, input: input });
   }
+  // Large hidden tests live in assets/tests-large.js, loaded the first time a submission needs them.
+  var largeState = 0, largeWait = [];
+  function ensureTests(p, cb) {
+    function missing() { return p.tests.some(function (t) { return t.input == null; }); }
+    if (!missing()) { cb(true); return; }
+    if (largeState === 2) { cb(false); return; }
+    largeWait.push(function (ok) { cb(ok && !missing()); });
+    if (largeState === 1) return;
+    largeState = 1;
+    function flush(ok) { var w = largeWait; largeWait = []; w.forEach(function (f) { f(ok); }); }
+    var s = document.createElement('script');
+    s.src = 'assets/tests-large.js';
+    s.onload = function () {
+      var L = window.HURDLE_LARGE || {};
+      PROBLEMS.forEach(function (q) {
+        q.tests.forEach(function (t, i) { var v = L[q.id + '#' + i]; if (t.input == null && v) { t.input = v[0]; t.output = v[1]; } });
+      });
+      largeState = 2; flush(true);
+    };
+    s.onerror = function () { largeState = 0; s.parentNode.removeChild(s); flush(false); };
+    document.head.appendChild(s);
+  }
   function judgeCode(p, code, onProgress, onDone) {
     var w = getWorker(), id = ++jobSeq;
     if (!w) {
@@ -781,6 +803,13 @@
       pane.innerHTML = '<div class="verdict v-RUN" id="vbox"><span class="spinner"></span><span class="big">Judging…</span></div><div class="tests" id="tgrid">' + p.tests.map(function (t, i) { return '<button class="tc" data-i="' + i + '"><b>#' + (i + 1) + '</b>…</button>'; }).join('') + '</div><div id="tdetail"></div>';
       var results = [], clash = mainClash(p, code);
       var judgeFn = clash ? function (p2, c2, prog, done) { setTimeout(function () { done({ results: [], compileError: clash }); }, 0); } : judgeCode;
+      ensureTests(p, function (ok) {
+      if (!ok) {
+        setBusy(false);
+        $('#vbox').className = 'verdict v-RE'; $('#vbox').innerHTML = '<span class="big">Could not load the tests</span><span class="sub">Check your connection and submit again.</span>';
+        $('#tgrid').innerHTML = '';
+        return;
+      }
       judgeFn(p, fullCode(p, code), function (item) {
         fixLines(p, code, { results: [item] });
         results[item.i] = item;
@@ -816,6 +845,7 @@
         }
         save(); renderBar();
         $all('#tgrid .tc', view).forEach(function (b) { b.addEventListener('click', function () { var it = results[+b.getAttribute('data-i')]; if (it) showTest(it); }); });
+      });
       });
       function showTest(item) {
         $all('#tgrid .tc', view).forEach(function (b) { b.classList.toggle('sel', +b.getAttribute('data-i') === item.i); });
