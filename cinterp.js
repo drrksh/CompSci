@@ -1,4 +1,4 @@
-/* cinterp.js - a teaching C interpreter with dcc-style runtime checks.
+/* cinterp.js - a teaching C interpreter with sanitizer-style runtime checks.
  * Supports the C used in a first programming course: int/char/double/long,
  * pointers, 1D/2D arrays, structs, typedef, enum, malloc/free, strings,
  * stdio/stdlib/string/ctype/math/assert. Detects NULL dereference, array
