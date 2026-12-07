@@ -10,7 +10,7 @@ A learning and problem-solving platform for C programming and data structures. R
 | Data structures and algorithms | 12 | 154 | 35 |
 
 - **C programming**: the program skeleton, types, input and output, control flow, functions, arrays, strings, pointers, structs, memory, linked lists, debugging and common problem patterns.
-- **Data structures and algorithms**: recursion, complexity, abstract data types, binary search trees, AVL and other balanced trees, graphs (BFS, DFS, Dijkstra, Bellman-Ford, Floyd-Warshall, Prim, Kruskal, topological order, strongly connected components, bridges), sorting, heaps, hashing and tries. The chapters include live diagrams: a tree builder with AVL rotations, a graph stepper, a sort stepper, a heap and a hash table.
+- **Data structures and algorithms**: recursion, complexity, abstract data types, binary search trees, AVL and other balanced trees, graphs (BFS, DFS, Dijkstra, Bellman-Ford, Floyd-Warshall, Prim, Kruskal, topological order, strongly connected components, bridges), sorting, heaps, hashing and tries. The chapters include hands-on diagrams: a call-stack explorer, a guess-the-growth step counter, stack, queue and bracket-checker playgrounds, a tree builder with step-by-step walks and searches, a rotation lab, a graph that syncs its matrix, lists and edge list, a graph algorithm stepper, topological order, a sort stepper, a heap, a hash table and a trie builder.
 
 ## What you can do
 
