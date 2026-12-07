@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var D = window.HURDLE_DATA;
-  var TRACKS = D.tracks, PROBLEMS = D.problems, CHAPTERS = D.chapters, CARDS = D.cards, SETS = D.sets;
+  var TRACKS = D.tracks, PROBLEMS = D.problems, CHAPTERS = D.chapters, CARDS = D.cards, SETS = D.sets, PR = D.practice || {};
   var BY_ID = {}, CH = {}, CARD_BY_ID = {}, SET_BY_ID = {};
   PROBLEMS.forEach(function (p) { BY_ID[p.id] = p; });
   CHAPTERS.forEach(function (c) { CH[c.num] = c; });
@@ -15,7 +15,7 @@
 
   // ---------------------------------------------------------------- storage (this browser only)
   var KEY = 'hurdle.v1';
-  var S = { solved: {}, tried: {}, best: {}, drafts: {}, last: null, known: {}, playground: null, read: {}, lastCh: null, starred: {}, highlights: {}, set: null, setBest: {}, cardsV: 0 };
+  var S = { solved: {}, tried: {}, best: {}, drafts: {}, last: null, known: {}, playground: null, read: {}, lastCh: null, starred: {}, highlights: {}, set: null, setBest: {}, cardsV: 0, srs: {}, srsV: 0, qa: {}, pre: {}, built: {}, rbest: {}, cal: { sr: 0, sw: 0, ur: 0, uw: 0 } };
   try { var saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) Object.keys(S).forEach(function (k) { if (saved[k] !== undefined && saved[k] !== null) S[k] = saved[k]; }); } catch (e) { }
   // flashcards used to be keyed by position; key them by id now
   if (S.cardsV !== 2) {
@@ -56,7 +56,6 @@
   function cardsOf(track) { return CARDS.filter(function (c) { return !track || c.track === track; }); }
   function partOf(num) { var t = TRACKS[CH[num].track]; for (var i = 0; i < t.parts.length; i++) if (t.parts[i][1].indexOf(num) >= 0) return { name: t.parts[i][0], i: i }; return { name: '', i: 0 }; }
   function solvedIn(list) { return list.filter(function (p) { return S.solved[p.id]; }).length; }
-  function knownIn(list) { return list.filter(function (c) { return S.known[c.id]; }).length; }
   function readIn(list) { return list.filter(function (c) { return S.read[c.num]; }).length; }
   function levelTag(l) { return '<span class="tag tag--' + l + '">' + l + '</span>'; }
   function statusDot(id) { return S.solved[id] ? '<span class="st ac" title="Solved"><span class="sr">Solved</span></span>' : S.tried[id] ? '<span class="st tried" title="Attempted"><span class="sr">Attempted</span></span>' : '<span class="st" title="Not attempted"><span class="sr">Not attempted</span></span>'; }
@@ -250,6 +249,7 @@
     h += '<span class="pill pill--solved"><span><b>' + solvedIn(PROBLEMS) + '</b>/' + PROBLEMS.length + ' solved</span></span>';
     h += '<button class="btn btn--sm btn--ghost menu-btn" id="menuBtn" aria-expanded="false" aria-controls="nav">Menu</button>';
     $('#barRight').innerHTML = h;
+    var rl = $('#nav a[data-v="review"]'); if (rl) { var dn = dueIds(null).length; rl.innerHTML = 'Review' + (dn ? ' <span class="nbadge">' + dn + '<span class="sr"> due</span></span>' : ''); }
     var sp = $('#starPill'); if (sp) sp.addEventListener('click', function () { F.status = 'starred'; F.track = 'all'; F.cat = 'All'; F.level = 'All'; F.q = ''; });
     $('#menuBtn').addEventListener('click', function () { var n = $('#nav'); var open = n.classList.toggle('open'); this.setAttribute('aria-expanded', open); this.textContent = open ? 'Close' : 'Menu'; });
   }
@@ -274,7 +274,7 @@
     if (h === 'problems') { setNav('problems'); return renderProblems(); }
     if (h.indexOf('p-') === 0 && idFromHash(h)) { setNav('problems'); return renderProblem(idFromHash(h)); }
     if (h === 'sets') { setNav('sets'); return renderSets(); }
-    if (h === 'cards') { setNav('cards'); return renderCards(); }
+    if (h === 'cards' || h === 'review') { setNav('review'); return renderReview(); }
     if (h === 'playground') { setNav('playground'); return renderPlayground(); }
     setNav(''); renderHome();
   }
@@ -309,8 +309,10 @@
     var lastCh = S.lastCh != null && CH[S.lastCh] ? CH[S.lastCh] : null;
     var nStar = Object.keys(S.starred || {}).filter(function (k) { return BY_ID[k]; }).length;
     var cont = '';
-    if (last || lastCh || setActive()) {
+    var dueAll = dueIds(null).length;
+    if (last || lastCh || setActive() || dueAll) {
       cont = '<section class="section"><div class="wrap"><h2>Pick up where you stopped</h2><div class="hook"><i></i><p>What were you in the middle of?</p></div><div class="cont">' +
+        (dueAll ? '<a class="card" href="#review"><small>Spaced review</small><b>' + plural(dueAll, 'item') + ' due now</b></a>' : '') +
         (setActive() ? '<a class="card" href="#sets"><small>Timed set running</small><b>' + esc(SET_BY_ID[S.set.id].name) + ' · <span data-clock>' + fmtClock(setLeft()) + '</span> left</b></a>' : '') +
         (last ? '<a class="card" href="#' + hashOf(last.id) + '"><small>Last problem · ' + esc(TRACKS[last.track].short) + '</small><b>' + esc(last.title) + '</b></a>' : '') +
         (lastCh ? '<a class="card" href="#learn-' + lastCh.num + '"><small>Last chapter · ' + esc(TRACKS[lastCh.track].short) + '</small><b>' + esc(lastCh.title) + '</b></a>' : '') +
@@ -346,7 +348,7 @@
       '<div class="track__body"><div class="track__stats">' +
       '<div class="stat"><b>' + chs.length + '</b><span>chapters, ' + readIn(chs) + ' read</span></div>' +
       '<div class="stat"><b>' + ps.length + '</b><span>problems, ' + solvedIn(ps) + ' solved</span></div>' +
-      '<div class="stat"><b>' + cs.length + '</b><span>flashcards, ' + knownIn(cs) + ' known</span></div></div>' +
+      '<div class="stat"><b>' + cs.length + '</b><span>cards, ' + knownIn(cs) + ' in long-term memory</span></div></div>' +
       '<div class="topics">' + T.cats.map(function (c) {
         var cp = ps.filter(function (p) { return p.category === c; }), s = solvedIn(cp);
         return '<a class="topic-row" href="#problems" data-topic="' + t + '|' + esc(c) + '"><span>' + esc(c) + '</span><span class="num">' + s + '/' + cp.length + '</span><span class="meter"><i style="width:' + pct(s, cp.length) + '%"></i></span></a>';
@@ -377,7 +379,7 @@
       '<div class="opener__stats">' +
       '<div class="card stat"><b>' + readIn(chs) + '/' + chs.length + '</b><span>chapters read</span></div>' +
       '<div class="card stat"><b>' + solvedIn(ps) + '/' + ps.length + '</b><span>problems solved</span></div>' +
-      '<div class="card stat"><b>' + knownIn(cs) + '/' + cs.length + '</b><span>flashcards known</span></div></div></div></div></section>' +
+      '<div class="card stat"><b>' + knownIn(cs) + '/' + cs.length + '</b><span>cards in long-term memory</span></div></div></div></div></section>' + pathHtml(t) +
       '<section class="section" style="border-top:0"><div class="wrap"><h2>Chapters</h2><div class="hook"><i></i><p>In what order should the ideas go in?</p></div><div class="parts">' +
       T.parts.map(function (pt, i) {
         return '<div class="card part"><span class="n">' + String(i + 1).padStart(2, '0') + '</span><h3>' + esc(pt[0]) + '</h3><ul>' + pt[1].map(function (n) {
@@ -394,10 +396,9 @@
           ['Easy', 'Medium', 'Hard'].filter(function (l) { return lv[l]; }).map(function (l) { return '<span class="lvl lvl--' + l + '">' + lv[l] + ' ' + l.toLowerCase() + '</span>'; }).join('') + '</div></a>';
       }).join('') + '</div></div></section>' +
       '<section class="section"><div class="wrap"><h2>Timed sets</h2><div class="hook"><i></i><p>Can you solve a mixed set against the clock?</p></div><div class="set-rows">' + setsHtml + '</div>' +
-      '<div class="btn-row" style="margin-top:20px"><a class="btn" href="#cards" id="trackCards">Review ' + cs.length + ' flashcards</a></div></div></section>' +
+      '<div class="btn-row" style="margin-top:20px"><a class="btn" href="#review">Open spaced review</a></div></div></section>' +
       '<section class="section"><div class="wrap">' + hl + '</div></section>';
     $all('[data-topic]', view).forEach(function (a) { a.addEventListener('click', function () { var x = a.getAttribute('data-topic').split('|'); F.track = x[0]; F.cat = x[1]; F.level = 'All'; F.status = 'any'; F.q = ''; }); });
-    $('#trackCards').addEventListener('click', function () { cardState.track = t; cardState.section = 'All'; cardState.order = null; });
     wireHlList(view);
   }
 
@@ -462,18 +463,19 @@
     var chs = chaptersOf(t), idx = chs.indexOf(ch), prev = chs[idx - 1], next = chs[idx + 1], pt = partOf(num), inf = CH_INFO[num];
     var nh = (S.highlights[num] || []).length;
     var meta = '<span>' + esc(pt.name) + '</span><span>' + inf.minutes + ' min read</span>' + (inf.rules ? '<span>' + inf.rules + ' rules</span>' : '') + (inf.templates ? '<span>' + inf.templates + ' templates</span>' : '') + (inf.widgets ? '<span>' + plural(inf.widgets, 'live diagram') + '</span>' : '') + '<span id="hlMeta"' + (nh ? '' : ' hidden') + '>' + plural(nh, 'highlight') + '</span>';
-    var practice = inf.problems.length ? '<div class="card practice-box"><h3>Practise this chapter</h3><ul>' + inf.problems.map(function (p) { return '<li>' + statusDot(p.id) + '<a class="link" href="#' + hashOf(p.id) + '">' + esc(p.title) + '</a> ' + levelTag(p.difficulty) + '</li>'; }).join('') + '</ul></div>' : '';
+    var PX = PR[num] || null;
+    var practice = PX ? '' : inf.problems.length ? '<div class="card practice-box"><h3>Practise this chapter</h3><ul>' + inf.problems.map(function (p) { return '<li>' + statusDot(p.id) + '<a class="link" href="#' + hashOf(p.id) + '">' + esc(p.title) + '</a> ' + levelTag(p.difficulty) + '</li>'; }).join('') + '</ul></div>' : '';
     var cardSec = null; Object.keys(T.cardChapters).forEach(function (s) { if (T.cardChapters[s] === num) cardSec = s; });
-    var quiz = cardSec ? '<p style="margin:0">Test your memory: <a class="link" href="#cards" id="quizLink">flashcards on ' + esc(cardSec.toLowerCase()) + '</a>.</p>' : '';
+    var quiz = cardSec && !PX ? '<p style="margin:0">Keep it: <a class="link" href="#review">spaced review of ' + esc(cardSec.toLowerCase()) + ' and more</a>.</p>' : '';
     var navs = '<div class="navcards">' + (prev ? '<a class="card" href="#learn-' + prev.num + '"><small>&larr; Previous</small><b>' + esc(prev.title) + '</b></a>' : '<span></span>') +
       (next ? '<a class="card next" href="#learn-' + next.num + '"><small>Next &rarr;</small><b>' + esc(next.title) + '</b></a>' : '<a class="card next" href="#problems" id="toProbs"><small>Next &rarr;</small><b>Solve the ' + esc(T.short) + ' problems</b></a>') + '</div>';
     view.innerHTML = '<div class="wrap"><div class="learn">' + sideHtml(t, num) +
       '<article class="chapter"><div class="rprog" aria-hidden="true"><i id="rbar"></i></div>' +
       '<header class="chead"><p class="eyebrow">' + esc(T.short) + ' · chapter ' + chLabel(ch) + ' of ' + chs.length + '</p><h1>' + esc(ch.lead) + '</h1>' +
       '<div class="hook"><i></i><p>' + esc(ch.hook) + '</p></div>' +
-      '<div class="cmeta">' + meta + '<button class="btn btn--sm' + (S.read[num] ? ' done' : '') + '" id="readBtn">' + (S.read[num] ? '&#10003; Read' : 'Mark as read') + '</button></div></header>' +
-      '<details class="mob-toc"><summary>On this page</summary><nav class="otp" id="otp2"></nav></details>' +
-      '<div class="doc">' + ch.html + '</div>' +
+      '<div class="cmeta">' + meta + '<button class="btn btn--sm' + (S.read[num] ? ' done' : '') + '" id="readBtn">' + (S.read[num] ? '&#10003; Read' : 'Mark as read') + '</button></div>' + (PX ? cycleHtml(num) : '') + '</header>' +
+      '<details class="mob-toc"><summary>On this page</summary><nav class="otp" id="otp2"></nav></details>' + (PX ? predictHtml(num) : '') +
+      '<div class="doc">' + ch.html + '</div><div id="docEnd"></div>' + (PX ? practiceHtml(num) : '') +
       '<div class="cfoot" id="cfoot"><div id="chHl"></div>' + practice + quiz + navs + '</div></article>' +
       '<aside class="otp-side"><nav class="otp" id="otp" aria-label="On this page"><h4>On this page</h4></nav></aside></div></div>';
     wireSide(t);
@@ -494,10 +496,9 @@
       }, { rootMargin: '-80px 0px -70% 0px' });
       heads.forEach(function (h) { spy.observe(h); });
       spyEnd = new IntersectionObserver(function (ents) { if (ents[0].isIntersecting && !S.read[num]) setRead(num, true); }, { threshold: 0.4 });
-      spyEnd.observe($('#cfoot'));
+      spyEnd.observe($('#docEnd'));
     }
     $('#readBtn').addEventListener('click', function () { setRead(num, !S.read[num]); });
-    var ql = $('#quizLink'); if (ql) ql.addEventListener('click', function () { cardState.track = t; cardState.section = cardSec; cardState.order = null; });
     var tp = $('#toProbs'); if (tp) tp.addEventListener('click', function () { F.track = t; F.cat = 'All'; F.level = 'All'; F.status = 'any'; F.q = ''; });
     $all('pre', body).forEach(function (pre) {
       if (pre.closest('.w')) return;
@@ -515,6 +516,7 @@
       pre.appendChild(acts);
     });
     if (window.HurdleWidgets && /class="w"/.test(ch.html)) cleanup = window.HurdleWidgets.mount();
+    if (PX) wirePractice(num);
     paintHighlights(num);
     updateReadBar();
     findInChapter();
@@ -524,6 +526,7 @@
       save();
       var b = $('#readBtn'); if (b) { b.classList.toggle('done', !!v); b.innerHTML = v ? '&#10003; Read' : 'Mark as read'; }
       var g = $('#lgroups'); if (g) g.innerHTML = groupsHtml(t, n);
+      if (PR[n]) refreshCycle(n);
       var lp = $('.lprog'); if (lp) { var rc = readIn(chaptersOf(t)); lp.innerHTML = '<b>' + rc + '</b> of ' + chs.length + ' chapters read<div class="meter meter--yel"><i style="width:' + pct(rc, chs.length) + '%"></i></div>'; }
     }
   }
@@ -954,45 +957,448 @@
     var cb = $('#closeSet'); if (cb) cb.addEventListener('click', function () { S.set = null; save(); renderBar(); renderSets(); });
   }
 
-  // ---------------------------------------------------------------- flashcards
-  var cardState = { order: null, pos: 0, flipped: false, section: 'All', track: 'all' };
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
-  function renderCards() {
-    document.title = 'Flashcards · Hurdle';
-    var trackCards = cardsOf(cardState.track === 'all' ? null : cardState.track);
-    var sections = ['All'];
-    trackCards.forEach(function (c) { if (sections.indexOf(c.section) < 0) sections.push(c.section); });
-    if (sections.indexOf(cardState.section) < 0) cardState.section = 'All';
-    var pool = trackCards.filter(function (c) { return (cardState.section === 'All' || c.section === cardState.section) && !S.known[c.id]; }).map(function (c) { return c.id; });
-    if (!cardState.order || cardState.order.some(function (i) { return pool.indexOf(i) < 0; }) || cardState.order.length !== pool.length) { cardState.order = shuffle(pool.slice()); cardState.pos = 0; cardState.flipped = false; }
-    var seg = [['all', 'Both tracks'], ['c', 'C programming'], ['dsa', 'DSA']].map(function (x) { return '<button data-tr="' + x[0] + '" aria-pressed="' + (cardState.track === x[0]) + '">' + x[1] + '</button>'; }).join('');
-    var chips = sections.map(function (s) { var n = trackCards.filter(function (c) { return (s === 'All' || c.section === s) && !S.known[c.id]; }).length; return '<button class="chip" data-s="' + esc(s) + '" aria-pressed="' + (s === cardState.section) + '">' + (s === 'All' ? 'All sections' : esc(s)) + ' <span class="num">' + n + '</span></button>'; }).join('');
-    var body;
-    if (!cardState.order.length) body = '<div class="flash" style="cursor:default"><div class="q">You know every card in this set.</div></div><div class="card-actions"><button class="btn" id="resetCards">Start this set again</button></div>';
-    else {
-      var c = CARD_BY_ID[cardState.order[cardState.pos % cardState.order.length]];
-      body = '<div class="flash" id="flash" tabindex="0" role="button" aria-label="Show the answer"><div class="sec">' + esc(TRACKS[c.track].short) + ' · ' + esc(c.section) + ' · ' + cardState.order.length + ' left</div><div class="q">' + c.q + '</div>' + (cardState.flipped ? '<div class="a">' + c.a + '</div>' : '<div class="small muted" style="margin-top:18px">Say the answer out loud, then show it (Space).</div>') + '</div>' +
-        '<div class="card-actions">' + (cardState.flipped ? '<button class="btn" id="again">Show it again later (A)</button><button class="btn btn--primary" id="knew">I knew it (K)</button>' : '<button class="btn btn--primary" id="flip">Show the answer</button>') + '</div>';
+  // ---------------------------------------------------------------- learning engine
+  // Spaced review (Leitner boxes), retrieval practice with confidence, Parsons and faded examples,
+  // mastery per chapter and a next-step recommendation. Everything is stored in S on this device.
+  var DAY = 864e5, IV = [0, 1, 3, 7, 16, 35, 80];
+  var ITEMS = {};
+  CARDS.forEach(function (c) { ITEMS[c.id] = { kind: 'card', id: c.id, track: c.track, ch: c.ch != null ? c.ch : (TRACKS[c.track].cardChapters || {})[c.section], card: c }; });
+  Object.keys(PR).forEach(function (n) { PR[n].recall.forEach(function (q, i) { var id = 'q' + n + '.' + i; ITEMS[id] = { kind: 'q', id: id, track: 'dsa', ch: +n, q: q }; }); });
+  if (S.srsV !== 1) {
+    var now0 = Date.now();
+    Object.keys(S.known || {}).forEach(function (id) { if (ITEMS[id] && !S.srs[id]) S.srs[id] = { b: 3, due: now0 + Math.floor(Math.random() * 7 * DAY), n: 1, l: 0 }; });
+    S.srsV = 1; save();
+  }
+  function srsGrade(id, g) {
+    var now = Date.now(), it = S.srs[id], fresh = !it;
+    if (!it) it = S.srs[id] = { b: 0, due: 0, n: 0, l: 0 };
+    var early = !fresh && it.due > now;
+    it.n++; it.last = now;
+    if (g === 0) { it.b = 0; it.l++; it.due = now + 10 * 60e3; }
+    else if (early) { /* right again before it was due: massed practice, so no promotion */ }
+    else if (g === 1) { it.b = Math.max(1, it.b); it.due = now + Math.max(0.5, IV[it.b] / 2) * DAY; }
+    else { it.b = Math.min(IV.length - 1, it.b + 1); it.due = now + IV[it.b] * DAY; }
+    save();
+  }
+  function itemsOf(track, ch) { return Object.keys(ITEMS).filter(function (id) { var x = ITEMS[id]; return (!track || x.track === track) && (ch == null || x.ch === ch); }); }
+  function dueIds(track, ch) { var now = Date.now(); return itemsOf(track, ch).filter(function (id) { return S.srs[id] && S.srs[id].due <= now; }); }
+  function newCardIds(track, ch, any) { return itemsOf(track, ch).filter(function (id) { var x = ITEMS[id]; return x.kind === 'card' && !S.srs[id] && (any || x.ch == null || S.read[x.ch]); }); }
+  function knownIn(list) { return list.filter(function (c) { return S.srs[c.id] && S.srs[c.id].b >= 3; }).length; }
+  function retainRatio(n) { var ids = itemsOf('dsa', n); if (!ids.length) return 0; return ids.filter(function (id) { return S.srs[id] && S.srs[id].b >= 2; }).length / ids.length; }
+  function calLine() {
+    var c = S.cal, s = c.sr + c.sw, u = c.ur + c.uw;
+    if (s + u < 5) return '';
+    return 'When you said sure, you were right ' + pct(c.sr, s) + '% of the time (' + s + ' answers); when unsure, ' + pct(c.ur, u) + '% (' + u + ').' +
+      (s >= 5 && pct(c.sr, s) < 85 ? ' Sure-and-wrong answers are the ones to watch: they feel known but are not.' : '');
+  }
+  function interleave(ids) {
+    var groups = {}, keys = [];
+    shuffle(ids.slice()).forEach(function (id) { var k = String(ITEMS[id].ch); if (!groups[k]) { groups[k] = []; keys.push(k); } groups[k].push(id); });
+    var out = [];
+    while (out.length < ids.length) keys.forEach(function (k) { if (groups[k].length) out.push(groups[k].shift()); });
+    return out;
+  }
+
+  // ---------------------------------------------------------------- mastery and next step
+  var STAGES = [['read', 'Read'], ['recall', 'Recall'], ['build', 'Build'], ['solve', 'Solve'], ['retain', 'Retain']];
+  function mastery(n) {
+    var P = PR[n]; if (!P) return null;
+    var m = { read: !!S.read[n], recall: (S.rbest[n] || 0) >= 80, build: !!(S.built[n + 'p'] && S.built[n + 'f']),
+      solve: P.ladder.filter(function (id) { return S.solved[id]; }).length >= 2, retain: retainRatio(n) >= 0.8 };
+    m.n = STAGES.filter(function (s) { return m[s[0]]; }).length;
+    m.done = m.n === STAGES.length;
+    m.next = (STAGES.filter(function (s) { return !m[s[0]]; })[0] || [null])[0];
+    return m;
+  }
+  var STAGE_ACT = {
+    read: function (c) { return ['Read ' + c.title, 'Start with the three predictions at the top, then read and drive the diagrams.', '#learn-' + c.num, 'predict']; },
+    recall: function (c) { return ['Recall check: ' + c.title, 'Answer from memory and rate how sure you are. 80% completes this step.', '#learn-' + c.num, 'recall']; },
+    build: function (c) { return ['Build: ' + c.title, 'Explain the worked example, rebuild the shuffled code, then fill in the gaps.', '#learn-' + c.num, 'build']; },
+    solve: function (c) { return ['Solve two ladder problems: ' + c.title, 'Start with the easiest on the ladder. Try before you open a hint.', '#learn-' + c.num, 'solve']; },
+    retain: function (c) { return ['Review ' + c.title, 'Recall its cards and questions on another day to lock them in.', '#review', null]; }
+  };
+  function nextStep(t) {
+    var due = dueIds(t).length;
+    if (due >= 10) return ['Review ' + plural(due, 'due item'), 'About ' + Math.max(2, Math.round(due * 0.4)) + ' minutes. Recalling an item just before you would forget it does the most good, so review first.', '#review', null];
+    var waiting = null;
+    var chs = chaptersOf(t).filter(function (c) { return PR[c.num]; });
+    for (var i = 0; i < chs.length; i++) {
+      var m = mastery(chs[i].num);
+      if (m.done) continue;
+      if (m.next === 'retain' && !dueIds(t, chs[i].num).length) { if (!waiting) waiting = chs[i]; continue; }
+      return STAGE_ACT[m.next](chs[i]);
     }
-    var tc = cardsOf(cardState.track === 'all' ? null : cardState.track);
-    view.innerHTML = '<div class="wrap"><div class="flash-wrap"><header class="page-head"><h1>Flashcards</h1><div class="hook"><i></i><p>Can you answer before you turn the card?</p></div>' +
-      '<p class="lead" style="margin-top:16px">' + knownIn(tc) + ' of ' + tc.length + ' known. Cards you know drop out; the rest come back.</p></header>' +
-      '<div class="filters"><div class="seg" role="group" aria-label="Track">' + seg + '</div><div class="chips" role="group" aria-label="Section">' + chips + '</div></div>' + body + '<div style="height:56px"></div></div></div>';
-    $all('[data-tr]', view).forEach(function (b) { b.addEventListener('click', function () { cardState.track = b.getAttribute('data-tr'); cardState.section = 'All'; cardState.order = null; renderCards(); }); });
-    $all('[data-s]', view).forEach(function (b) { b.addEventListener('click', function () { cardState.section = b.getAttribute('data-s'); cardState.order = null; renderCards(); }); });
-    function flip() { cardState.flipped = true; renderCards(); var k = $('#knew'); if (k) k.focus(); }
-    function answer(knew) { var i = cardState.pos % cardState.order.length; if (knew) { S.known[cardState.order[i]] = 1; save(); cardState.order.splice(i, 1); } else { cardState.pos++; } cardState.flipped = false; renderCards(); var f = $('#flip'); if (f) f.focus(); }
-    var f = $('#flash'); if (f) { f.addEventListener('click', function () { if (!cardState.flipped) flip(); }); f.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !cardState.flipped) flip(); }); }
-    var fb = $('#flip'); if (fb) fb.addEventListener('click', flip);
-    var kb = $('#knew'); if (kb) kb.addEventListener('click', function () { answer(true); });
-    var ab = $('#again'); if (ab) ab.addEventListener('click', function () { answer(false); });
-    var rc = $('#resetCards'); if (rc) rc.addEventListener('click', function () { trackCards.forEach(function (c) { if (cardState.section === 'All' || c.section === cardState.section) delete S.known[c.id]; }); save(); cardState.order = null; renderCards(); });
+    if (due) return ['Review ' + plural(due, 'due item'), 'Keep what you have learned fresh.', '#review', null];
+    if (waiting) return ['Nothing is due: come back tomorrow', waiting.title + ' is waiting for spaced review. Meanwhile, try a mixed timed set.', '#sets', null];
+    return ['Run a mixed timed set', 'Every chapter is mastered. Mixed sets keep the topics separate in your head.', '#sets', null];
+  }
+  var pendingSec = null;
+  function stepLink(st, cls) {
+    return '<a class="' + cls + '" href="' + st[2] + '"' + (st[3] ? ' data-sec="' + st[3] + '"' : '') + '><small>Your next step</small><b>' + esc(st[0]) + '</b><span>' + esc(st[1]) + '</span></a>';
+  }
+  document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[data-sec]'); if (a) pendingSec = a.getAttribute('data-sec'); });
+  function pathHtml(t) {
+    var chs = chaptersOf(t).filter(function (c) { return PR[c.num]; });
+    if (!chs.length) return '';
+    var done = chs.filter(function (c) { return mastery(c.num).done; }).length;
+    return '<section class="section" style="border-top:0"><div class="wrap"><h2>Your learning path</h2><div class="hook"><i></i><p>What is the single most useful thing to do next?</p></div>' +
+      '<div class="path-top">' + stepLink(nextStep(t), 'card nextstep') +
+      '<div class="card path-sum"><b>' + done + '/' + chs.length + '</b><span>chapters mastered</span><b>' + dueIds(t).length + '</b><span>review items due</span>' +
+      '<a class="link" href="#learn-112">How this method works</a></div></div>' +
+      '<ol class="path">' + chs.map(function (c) {
+        var m = mastery(c.num), pre = PR[c.num].prereq.map(function (n) { return CH[n].title; });
+        return '<li><a class="card ptile' + (m.done ? ' done' : m.n ? ' going' : '') + '" href="#learn-' + c.num + '"' + (m.next && m.next !== 'retain' ? ' data-sec="' + (m.next === 'read' ? 'predict' : m.next) + '"' : '') + '>' +
+          '<span class="ptile__n">' + chLabel(c) + '</span><b>' + esc(c.title) + '</b>' +
+          '<span class="pips" aria-label="' + m.n + ' of 5 steps done">' + STAGES.map(function (s) { return '<i class="' + (m[s[0]] ? 'on' : '') + '" title="' + s[1] + (m[s[0]] ? ': done' : '') + '"></i>'; }).join('') + '</span>' +
+          '<small>' + (m.done ? 'Mastered' : 'Next: ' + STAGES.filter(function (s) { return s[0] === m.next; })[0][1].toLowerCase()) + (pre.length ? ' · builds on ' + esc(pre.join(', ')) : '') + '</small></a></li>';
+      }).join('') + '</ol></div></section>';
+  }
+
+  // ---------------------------------------------------------------- questions
+  function normAns(s) {
+    return String(s).toLowerCase().replace(/<[^>]+>/g, '').replace(/²/g, '^2').replace(/³/g, '^3').replace(/₂/g, '2').replace(/×/g, '*').replace(/[\s,]+/g, '').replace(/\.$/, '');
+  }
+  function qHtml(q, conf, label) {
+    return '<div class="qz">' + (label ? '<div class="qz__lab">' + label + '</div>' : '') + '<div class="qz__q">' + q.q + '</div>' +
+      (q.code ? '<pre class="qz__code">' + esc(q.code) + '</pre>' : '') +
+      (q.t === 'mc' ? '<div class="qz__opts">' + q.o.map(function (o, i) { return '<button type="button" class="qz__opt" data-i="' + i + '" aria-pressed="false"><span class="k">' + 'ABCDEF'[i] + '</span><span>' + o + '</span></button>'; }).join('') + '</div>'
+        : '<div class="qz__in"><input type="text" class="qz__text" placeholder="' + esc(q.ph || 'Your answer') + '" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Your answer"></div>') +
+      '<div class="qz__go">' + (conf ? '<button class="btn btn--sm btn--primary" data-sure="1" disabled>Check: I am sure</button><button class="btn btn--sm" data-sure="0" disabled>Check: not sure</button>' : '<button class="btn btn--sm btn--primary" data-sure="-1" disabled>Check</button>') + '</div>' +
+      '<div class="qz__fb" aria-live="polite"></div></div>';
+  }
+  function wireQ(el, q, onDone) {
+    var pick = null, gos = $all('[data-sure]', el), txt = $('.qz__text', el), done = false;
+    $all('pre.qz__code', el).forEach(highlight);
+    function ready(on) { gos.forEach(function (b) { b.disabled = !on; }); }
+    $all('.qz__opt', el).forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (done) return;
+        pick = +b.getAttribute('data-i');
+        $all('.qz__opt', el).forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        ready(true);
+      });
+    });
+    if (txt) {
+      txt.addEventListener('input', function () { ready(txt.value.trim() !== ''); });
+      txt.addEventListener('keydown', function (e) { if (e.key === 'Enter' && txt.value.trim() !== '') { e.preventDefault(); gos[0].click(); } });
+    }
+    gos.forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (done) return; done = true;
+        var sure = +b.getAttribute('data-sure'), ok, shown;
+        if (q.t === 'mc') { ok = pick === q.a; shown = q.o[q.a]; }
+        else { var v = normAns(txt.value); ok = q.a.some(function (a) { return normAns(a) === v; }); shown = q.a[0]; txt.disabled = true; }
+        $all('.qz__opt', el).forEach(function (x) { var i = +x.getAttribute('data-i'); x.disabled = true; if (i === q.a) x.classList.add('ok'); else if (i === pick) x.classList.add('bad'); });
+        if (txt) txt.classList.add(ok ? 'ok' : 'bad');
+        $('.qz__go', el).remove();
+        el.classList.add(ok ? 'is-ok' : 'is-bad');
+        $('.qz__fb', el).innerHTML = (ok ? '<b>Right.</b> ' : '<b>Not quite.</b> The answer is <span class="ans">' + shown + '</span>. ') + q.why +
+          (sure === 1 && !ok ? '<span class="qz__warn">You were sure, so this is worth a second look. It will come back tomorrow.</span>' : '') +
+          (sure === 0 && ok ? '<span class="qz__note">Right but unsure: it comes back sooner than one you were sure of.</span>' : '');
+        if (sure >= 0) { var c = S.cal; if (sure === 1) { if (ok) c.sr++; else c.sw++; } else { if (ok) c.ur++; else c.uw++; } save(); }
+        onDone(ok, sure);
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------- chapter cycle
+  var CYCLE = [['predict', 'Predict'], ['read', 'Read'], ['recall', 'Recall'], ['build', 'Build'], ['solve', 'Solve'], ['review', 'Review']];
+  function cycleState(n) {
+    var P = PR[n], m = mastery(n);
+    return { predict: P.pre.every(function (q, i) { return S.pre['p' + n + '.' + i]; }), read: m.read, recall: m.recall, build: m.build, solve: m.solve, review: m.retain };
+  }
+  function cycleHtml(n) {
+    var st = cycleState(n);
+    return '<ol class="cycle" aria-label="Learning cycle for this chapter">' + CYCLE.map(function (c, i) {
+      return '<li class="' + (st[c[0]] ? 'done' : '') + '"><button type="button" data-go="' + c[0] + '"><span class="n">' + (st[c[0]] ? '&#10003;' : i + 1) + '</span>' + c[1] + '<span class="sr">' + (st[c[0]] ? ' (done)' : '') + '</span></button></li>';
+    }).join('') + '</ol>';
+  }
+  function predictHtml(n) {
+    var P = PR[n], got = P.pre.filter(function (q, i) { var r = S.pre['p' + n + '.' + i]; return r && r.ok; }).length;
+    var all = P.pre.every(function (q, i) { return S.pre['p' + n + '.' + i]; });
+    return '<section class="lc lc--predict" id="lc-predict"><div class="lc__head"><p class="eyebrow">Step 1 · Predict</p><h2>Before you read: three predictions</h2>' +
+      '<p class="lc__why">Guess first. Getting these wrong is fine: trying before you are taught makes the explanation stick better.</p></div>' +
+      (all ? '<p class="lc__done">You answered these before reading and got ' + got + ' of 3. You will see them again after the recall check. <button class="btn btn--sm btn--ghost" id="preAgain">Show them again</button></p><div id="preList" hidden></div>' : '<div id="preList"></div>') + '</section>';
+  }
+  function practiceHtml(n) {
+    var P = PR[n], ch = CH[n];
+    var ladder = P.ladder.map(function (id) { var p = BY_ID[id]; return '<li>' + statusDot(id) + '<a class="link" href="#' + hashOf(id) + '">' + esc(p.title) + '</a> ' + levelTag(p.difficulty) + '<span class="m">' + p.minutes + ' min</span></li>'; }).join('');
+    var more = CH_INFO[n].problems.length;
+    var ids = itemsOf('dsa', n), due = dueIds('dsa', n).length, fresh = newCardIds('dsa', n, true).length;
+    var learning = ids.filter(function (id) { return S.srs[id] && S.srs[id].b >= 1 && S.srs[id].b < 3; }).length, longT = ids.filter(function (id) { return S.srs[id] && S.srs[id].b >= 3; }).length;
+    return '<section class="lc" id="lc-recall"><div class="lc__head"><p class="eyebrow">Step 3 · Recall</p><h2>Recall check</h2><p class="lc__why">Answer without scrolling up, then say how sure you are. Pulling an answer out of memory strengthens it far more than reading it again. 80% completes this step' +
+      (S.rbest[n] != null ? '; your best so far is ' + S.rbest[n] + '%' : '') + '.</p></div><div id="recallList"></div><div class="lc__foot" id="recallFoot"></div></section>' +
+      '<section class="lc" id="lc-build"><div class="lc__head"><p class="eyebrow">Step 4 · Build</p><h2>From worked example to your own code</h2><p class="lc__why">Study a complete solution and explain it to yourself, then rebuild code from shuffled lines, then fill in a version with gaps. Each step removes some support.</p></div>' +
+      '<div class="lc__part"><h3>Worked example: ' + esc(P.worked.title) + '</h3><p class="note">' + esc(P.worked.intro) + '</p><pre class="lc__code" id="wkCode"></pre><ol class="explain" id="wkPrompts"></ol></div>' +
+      '<div class="lc__part" id="pzBox"></div><div class="lc__part" id="fdBox"></div></section>' +
+      '<section class="lc" id="lc-solve"><div class="lc__head"><p class="eyebrow">Step 5 · Solve</p><h2>Problem ladder</h2><p class="lc__why">Climb from the first rung. Two Accepted solutions complete this step; open hints only after a real attempt, because the struggle is part of the learning.</p></div>' +
+      '<ul class="ladder">' + ladder + '</ul>' + (more > P.ladder.length ? '<p class="note"><a class="link" href="#problems" id="moreProbs">All ' + more + ' problems that use this chapter</a></p>' : '') + '</section>' +
+      '<section class="lc" id="lc-review"><div class="lc__head"><p class="eyebrow">Step 6 · Review</p><h2>Spaced review</h2><p class="lc__why">This chapter\'s cards and questions come back after 1, 3, 7, 16 and 35 days, mixed with other chapters. Retaining 80% of them across two days completes the chapter.</p></div>' +
+      '<div class="rv-stats"><div><b>' + ids.length + '</b><span>items</span></div><div><b>' + due + '</b><span>due now</span></div><div><b>' + learning + '</b><span>learning</span></div><div><b>' + longT + '</b><span>long-term</span></div><div><b>' + Math.round(retainRatio(n) * 100) + '%</b><span>retained</span></div></div>' +
+      '<div class="btn-row"><button class="btn btn--primary" id="chReview"' + (due + fresh ? '' : ' disabled') + '>' + (due ? 'Review ' + plural(due, 'due item') : fresh ? 'Learn ' + plural(Math.min(fresh, 10), 'new card') : 'Nothing due in this chapter') + '</button><a class="btn" href="#review">All due reviews</a></div>' +
+      '<div class="mastery" id="mastBox"></div></section>';
+  }
+  function masteryHtml(n) {
+    var m = mastery(n);
+    return '<h3>' + (m.done ? 'Chapter mastered' : 'Mastery: ' + m.n + ' of 5') + '</h3><ul class="mlist">' + STAGES.map(function (s) {
+      return '<li class="' + (m[s[0]] ? 'on' : '') + '"><span class="tick" aria-hidden="true">' + (m[s[0]] ? '&#10003;' : '') + '</span>' + s[1] + '<span class="sr">' + (m[s[0]] ? ': done' : ': not yet') + '</span></li>';
+    }).join('') + '</ul>';
+  }
+  function refreshCycle(n) {
+    var c = $('.cycle'); if (c) { c.outerHTML = cycleHtml(n); wireCycleNav(); }
+    var mb = $('#mastBox'); if (mb) mb.innerHTML = masteryHtml(n);
+  }
+  function wireCycleNav() {
+    $all('.cycle [data-go]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-go'), el = k === 'read' ? $('.chapter .doc') : $('#lc-' + k);
+        if (el) el.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+      });
+    });
+  }
+  function wirePractice(n) {
+    var P = PR[n];
+    wireCycleNav();
+    // predict
+    function renderPre(host, retry) {
+      host.innerHTML = P.pre.map(function (q, i) { return qHtml(q, false, (retry ? 'Prediction ' : 'Question ') + (i + 1) + ' of 3'); }).join('');
+      var got = 0, answered = 0;
+      $all('.qz', host).forEach(function (el, i) {
+        wireQ(el, P.pre[i], function (ok) {
+          answered++; if (ok) got++;
+          if (!retry) { S.pre['p' + n + '.' + i] = { ok: ok }; save(); refreshCycle(n); }
+          if (answered === P.pre.length) {
+            var note = document.createElement('p'); note.className = 'lc__done';
+            if (retry) { var before = P.pre.filter(function (q, j) { var r = S.pre['p' + n + '.' + j]; return r && r.ok; }).length; note.textContent = 'Before reading: ' + before + ' of 3. Now: ' + got + ' of 3.'; }
+            else note.textContent = 'You got ' + got + ' of 3. Keep the answers in mind as you read; you will meet these again after the recall check.';
+            host.appendChild(note);
+          }
+        });
+      });
+    }
+    var pl = $('#preList');
+    if (pl && !pl.hidden) renderPre(pl, false);
+    var pa = $('#preAgain'); if (pa) pa.addEventListener('click', function () { pa.remove(); pl.hidden = false; renderPre(pl, true); });
+    // recall
+    function renderRecall() {
+      var host = $('#recallList'), foot = $('#recallFoot');
+      host.innerHTML = P.recall.map(function (q, i) { return qHtml(q, true, 'Question ' + (i + 1) + ' of ' + P.recall.length); }).join('');
+      foot.innerHTML = '';
+      var got = 0, answered = 0;
+      $all('.qz', host).forEach(function (el, i) {
+        wireQ(el, P.recall[i], function (ok, sure) {
+          var id = 'q' + n + '.' + i;
+          S.qa[id] = { ok: ok, sure: sure, t: Date.now() };
+          srsGrade(id, ok ? (sure === 1 ? 2 : 1) : 0);
+          answered++; if (ok) got++;
+          if (answered === P.recall.length) {
+            var score = pct(got, answered);
+            S.rbest[n] = Math.max(S.rbest[n] || 0, score); save(); refreshCycle(n);
+            foot.innerHTML = '<p><b>' + got + ' of ' + answered + ' (' + score + '%).</b> ' + (score >= 80 ? 'Recall step complete. ' : 'Reread the sections behind the ones you missed, then try again later today. ') +
+              'Every question is now in your spaced review.</p><div class="btn-row"><button class="btn btn--sm" id="recallAgain">Try the check again</button>' +
+              (P.pre.length ? '<button class="btn btn--sm btn--ghost" id="preRetry">Retry your three predictions</button>' : '') + '</div><div id="preRetryList"></div>';
+            $('#recallAgain').addEventListener('click', renderRecall);
+            var pr = $('#preRetry'); if (pr) pr.addEventListener('click', function () { pr.remove(); renderPre($('#preRetryList'), true); });
+          }
+        });
+      });
+    }
+    renderRecall();
+    // worked example
+    var wc = $('#wkCode'); wc.textContent = P.worked.code; highlight(wc);
+    $('#wkPrompts').innerHTML = P.worked.prompts.map(function (pq, i) {
+      return '<li><p class="explain__q">' + esc(pq[0]) + '</p><textarea rows="2" placeholder="Explain it in your own words" aria-label="Your explanation"></textarea>' +
+        '<div class="explain__go"><button class="btn btn--sm" data-cmp disabled>Compare with an explanation</button><button class="btn btn--sm btn--ghost" data-stuck>I am stuck</button></div><div class="explain__a" hidden><b>One explanation:</b> ' + esc(pq[1]) + '</div></li>';
+    }).join('');
+    $all('#wkPrompts li').forEach(function (li) {
+      var ta = $('textarea', li), cmp = $('[data-cmp]', li), stuck = $('[data-stuck]', li), ans = $('.explain__a', li);
+      ta.addEventListener('input', function () { cmp.disabled = ta.value.trim().length < 12; });
+      function open() { ans.hidden = false; cmp.remove(); stuck.remove(); }
+      cmp.addEventListener('click', open);
+      stuck.addEventListener('click', open);
+    });
+    renderParsons(n, $('#pzBox'));
+    renderFaded(n, $('#fdBox'));
+    // solve and review
+    var mp = $('#moreProbs'); if (mp) mp.addEventListener('click', function () { F.track = 'dsa'; F.cat = 'All'; F.level = 'All'; F.status = 'any'; F.q = ''; });
+    $('#chReview').addEventListener('click', function () {
+      var due = dueIds('dsa', n), fresh = newCardIds('dsa', n, true).slice(0, Math.max(0, 10 - due.length));
+      startReview(interleave(due).concat(fresh), CH[n].title, 'spaced');
+    });
+    $('#mastBox').innerHTML = masteryHtml(n);
+    if (pendingSec) { var tgt = pendingSec === 'predict' ? $('#lc-predict') : $('#lc-' + pendingSec); pendingSec = null; if (tgt) setTimeout(function () { tgt.scrollIntoView({ block: 'start' }); }, 30); }
+  }
+
+  // ---------------------------------------------------------------- Parsons problem
+  function renderParsons(n, box) {
+    var P = PR[n].parsons, all = P.lines.map(function (l, i) { return { t: l, k: i, bad: false }; }).concat((P.distract || []).map(function (l, i) { return { t: l, k: 'd' + i, bad: true }; }));
+    var pool = shuffle(all.slice()), sol = [], tries = 0, solved = !!S.built[n + 'p'];
+    function lineHtml(x) { return '<code>' + esc(x.t) + '</code>'; }
+    function draw(marks) {
+      box.innerHTML = '<h3>Parsons problem: ' + esc(P.title) + (solved ? ' <span class="okpill">&#10003; solved</span>' : '') + '</h3><p class="note">' + P.prompt + ' Tap a line to move it into your function; use the arrows to reorder.</p>' +
+        '<div class="pz"><div><div class="wlabel">Lines to use</div><ol class="pz__pool">' + (pool.length ? pool.map(function (x, i) { return '<li><button type="button" class="pz__line" data-p="' + i + '" aria-label="Add line: ' + esc(x.t.trim()) + '">' + lineHtml(x) + '</button></li>'; }).join('') : '<li class="note">All lines placed.</li>') + '</ol></div>' +
+        '<div><div class="wlabel">Your function</div><ol class="pz__sol">' + (sol.length ? sol.map(function (x, i) {
+          var mk = marks ? (marks[i] ? ' ok' : ' bad') : '';
+          return '<li class="pz__row' + mk + '">' + lineHtml(x) + '<span class="pz__acts"><button type="button" data-up="' + i + '" aria-label="Move up"' + (i ? '' : ' disabled') + '>&#8593;</button><button type="button" data-dn="' + i + '" aria-label="Move down"' + (i < sol.length - 1 ? '' : ' disabled') + '>&#8595;</button><button type="button" data-rm="' + i + '" aria-label="Remove line">&#215;</button></span></li>';
+        }).join('') : '<li class="note">Tap lines in the list above to build the function here.</li>') + '</ol></div></div>' +
+        '<div class="btn-row"><button class="btn btn--primary btn--sm" id="pzCheck"' + (sol.length ? '' : ' disabled') + '>Check</button><button class="btn btn--sm" id="pzReset">Start again</button>' + (tries >= 2 ? '<button class="btn btn--sm btn--ghost" id="pzShow">Show a solution</button>' : '') + '</div><div class="out" id="pzOut" aria-live="polite"></div>';
+      $all('[data-p]', box).forEach(function (b) { b.addEventListener('click', function () { sol.push(pool.splice(+b.getAttribute('data-p'), 1)[0]); draw(); }); });
+      $all('[data-rm]', box).forEach(function (b) { b.addEventListener('click', function () { pool.push(sol.splice(+b.getAttribute('data-rm'), 1)[0]); draw(); }); });
+      $all('[data-up]', box).forEach(function (b) { b.addEventListener('click', function () { var i = +b.getAttribute('data-up'); var t = sol[i - 1]; sol[i - 1] = sol[i]; sol[i] = t; draw(); }); });
+      $all('[data-dn]', box).forEach(function (b) { b.addEventListener('click', function () { var i = +b.getAttribute('data-dn'); var t = sol[i + 1]; sol[i + 1] = sol[i]; sol[i] = t; draw(); }); });
+      $('#pzCheck', box).addEventListener('click', check);
+      $('#pzReset', box).addEventListener('click', function () { pool = shuffle(all.slice()); sol = []; draw(); });
+      var sh = $('#pzShow', box); if (sh) sh.addEventListener('click', function () { sol = P.lines.map(function (l, i) { return all[i]; }); pool = all.filter(function (x) { return x.bad; }); draw(); $('#pzOut', box).innerHTML = 'Here is one correct order. Press Start again and rebuild it yourself to complete this step.'; });
+    }
+    function expectedAt(i) {
+      var grp = (P.free || []).filter(function (g) { return i >= Math.min.apply(null, g) && i <= Math.max.apply(null, g); })[0];
+      return grp ? grp.map(function (k) { return P.lines[k]; }) : [P.lines[i]];
+    }
+    function check() {
+      tries++;
+      var marks = sol.map(function (x, i) { return i < P.lines.length && !x.bad && expectedAt(i).indexOf(x.t) >= 0; });
+      var right = marks.filter(Boolean).length, extra = sol.filter(function (x) { return x.bad; }).length;
+      var ok = right === P.lines.length && sol.length === P.lines.length;
+      if (ok && (P.free || []).length) { // a free run must still use each of its lines once
+        ok = (P.free || []).every(function (g) { var got = g.map(function (k) { return sol[k].t; }).sort(), want = g.map(function (k) { return P.lines[k]; }).sort(); return got.join('\n') === want.join('\n'); });
+      }
+      draw(marks);
+      var out = $('#pzOut', box);
+      if (ok) { S.built[n + 'p'] = 1; save(); solved = true; refreshCycle(n); out.innerHTML = '<b>Correct.</b> Every line is in place. Build step: ' + (S.built[n + 'f'] ? 'complete.' : 'now finish the faded example below.'); var h = $('h3', box); if (h && !$('.okpill', h)) h.insertAdjacentHTML('beforeend', ' <span class="okpill">&#10003; solved</span>'); }
+      else out.innerHTML = '<b>' + right + ' of ' + P.lines.length + ' lines are in the right place.</b> ' + (extra ? 'Your function uses a line that does not belong: ask what it would do wrong. ' : '') + (sol.length < P.lines.length ? 'Some lines are still missing. ' : '') + 'Lines marked red are out of place.';
+    }
+    draw();
+  }
+
+  // ---------------------------------------------------------------- faded example
+  function renderFaded(n, box) {
+    var F0 = PR[n].faded, parts = F0.code.split(/«([^»]*)»/), blanks = [], solved = !!S.built[n + 'f'], tries = 0;
+    var html = '';
+    parts.forEach(function (p, i) {
+      if (i % 2 === 0) { html += esc(p); return; }
+      var alts = p.split('¦'), k = blanks.length; blanks.push(alts);
+      html += '<input class="fd__in" data-b="' + k + '" size="' + Math.max(4, alts[0].length + 1) + '" aria-label="Blank ' + (k + 1) + '" autocomplete="off" autocapitalize="off" spellcheck="false">';
+    });
+    box.innerHTML = '<h3>Faded example: ' + esc(F0.title) + (solved ? ' <span class="okpill">&#10003; solved</span>' : '') + '</h3><p class="note">' + F0.prompt + '</p><pre class="lc__code fd">' + html + '</pre>' +
+      '<div class="btn-row"><button class="btn btn--primary btn--sm" id="fdCheck">Check</button><button class="btn btn--sm btn--ghost" id="fdShow" hidden>Show the answers</button></div><div class="out" id="fdOut" aria-live="polite"></div>';
+    var ins = $all('.fd__in', box);
+    function code(s) { return String(s).replace(/\s+/g, '').replace(/;$/, ''); }
+    ins.forEach(function (inp) { inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#fdCheck', box).click(); }); inp.addEventListener('input', function () { inp.classList.remove('ok', 'bad'); }); });
+    $('#fdCheck', box).addEventListener('click', function () {
+      tries++;
+      var right = 0;
+      ins.forEach(function (inp) { var alts = blanks[+inp.getAttribute('data-b')], ok = alts.some(function (a) { return code(a) === code(inp.value); }); inp.classList.toggle('ok', ok); inp.classList.toggle('bad', !ok); if (ok) right++; });
+      var out = $('#fdOut', box);
+      if (right === ins.length) {
+        if (!shown) { S.built[n + 'f'] = 1; save(); refreshCycle(n); var h = $('h3', box); if (h && !$('.okpill', h)) h.insertAdjacentHTML('beforeend', ' <span class="okpill">&#10003; solved</span>'); }
+        out.innerHTML = shown ? 'All blanks match. You saw the answers first, so clear them and type them again later to complete this step.' : '<b>All ' + ins.length + ' blanks are right.</b> Build step: ' + (S.built[n + 'p'] ? 'complete. On to the ladder.' : 'now solve the Parsons problem above.');
+      } else {
+        out.innerHTML = '<b>' + right + ' of ' + ins.length + ' blanks are right.</b> Red ones need another look. Spacing does not matter.';
+        if (tries >= 2) $('#fdShow', box).hidden = false;
+      }
+    });
+    var shown = false;
+    $('#fdShow', box).addEventListener('click', function () { shown = true; ins.forEach(function (inp) { inp.value = blanks[+inp.getAttribute('data-b')][0]; inp.classList.remove('bad'); }); $('#fdOut', box).textContent = 'These are the answers. Read why each one is needed, then come back later and fill the blanks yourself.'; });
+  }
+
+  // ---------------------------------------------------------------- review page
+  var RV = null, rvTrack = 'all';
+  function startReview(ids, title, mode) {
+    ids = ids.filter(function (id) { return ITEMS[id]; });
+    if (!ids.length) { toast('Nothing to review here right now'); return; }
+    RV = { q: ids.slice(), i: 0, title: title, mode: mode, right: 0, wrong: 0, flipped: false, answered: false, seen: {} };
+    if (location.hash === '#review') renderReview(); else location.hash = 'review';
+  }
+  function trackFilter() { return rvTrack === 'all' ? null : rvTrack; }
+  function renderReview() {
+    document.title = 'Review · Hurdle';
+    if (RV && RV.i < RV.q.length) return renderReviewItem();
+    if (RV) return renderReviewEnd();
+    var t = trackFilter(), due = dueIds(t), fresh = newCardIds(t), freshAny = newCardIds(t, null, true);
+    var ids = itemsOf(t), learning = ids.filter(function (id) { return S.srs[id] && S.srs[id].b >= 1 && S.srs[id].b < 3; }).length, longT = ids.filter(function (id) { return S.srs[id] && S.srs[id].b >= 3; }).length;
+    var now = Date.now(), tom = ids.filter(function (id) { return S.srs[id] && S.srs[id].due > now && S.srs[id].due <= now + DAY; }).length, week = ids.filter(function (id) { return S.srs[id] && S.srs[id].due > now && S.srs[id].due <= now + 7 * DAY; }).length;
+    var readQ = Object.keys(PR).filter(function (n) { return S.read[n] && (!t || t === 'dsa'); });
+    var sections = []; cardsOf(t).forEach(function (c) { var k = c.track + '|' + c.section; if (sections.indexOf(k) < 0) sections.push(k); });
+    var seg = [['all', 'Both tracks'], ['c', 'C programming'], ['dsa', 'DSA']].map(function (x) { return '<button data-tr="' + x[0] + '" aria-pressed="' + (rvTrack === x[0]) + '">' + x[1] + '</button>'; }).join('');
+    var nNew = Math.min(10, fresh.length);
+    var cl = calLine();
+    view.innerHTML = '<div class="wrap"><div class="rv-wrap"><header class="page-head"><h1>Review</h1><div class="hook"><i></i><p>What will you have forgotten by next week, unless you recall it now?</p></div>' +
+      '<p class="lead" style="margin-top:16px">Cards and questions come back just before you would forget them: after 1, 3, 7, 16 and 35 days. Items you miss come back the same day.</p></header>' +
+      '<div class="filters"><div class="seg" role="group" aria-label="Track">' + seg + '</div></div>' +
+      '<div class="rv-stats"><div><b>' + due.length + '</b><span>due now</span></div><div><b>' + fresh.length + '</b><span>new to learn</span></div><div><b>' + learning + '</b><span>learning</span></div><div><b>' + longT + '</b><span>long-term</span></div><div><b>' + tom + '</b><span>due tomorrow</span></div><div><b>' + week + '</b><span>due this week</span></div></div>' +
+      '<div class="rv-actions">' +
+      '<div class="card rv-act"><h3>Today\'s review</h3><p>' + (due.length || nNew ? plural(due.length, 'due item') + (nNew ? ' and ' + plural(nNew, 'new card') : '') + ', mixed across topics.' : 'Nothing is due. Read a chapter to unlock its cards, or come back tomorrow.') + '</p><button class="btn btn--primary" id="rvGo"' + (due.length || nNew ? '' : ' disabled') + '>Start the review</button></div>' +
+      '<div class="card rv-act"><h3>Mixed recall</h3><p>' + (readQ.length ? '10 questions from ' + plural(readQ.length, 'chapter') + ' you have read, interleaved. Choosing the method is half the skill.' : 'Read a DSA chapter to unlock mixed questions.') + '</p><button class="btn" id="rvMix"' + (readQ.length ? '' : ' disabled') + '>Start mixed recall</button></div>' +
+      '</div>' + (cl ? '<p class="note rv-cal"><b>Calibration.</b> ' + esc(cl) + '</p>' : '') +
+      '<h2 class="rv-h">Cram one section</h2><p class="note">Useful the night before you need it, but spaced review keeps more for longer. Answers here only promote cards that are due.</p>' +
+      '<div class="chips" role="group" aria-label="Sections">' + sections.map(function (k) {
+        var x = k.split('|'), cs = cardsOf(x[0]).filter(function (c) { return c.section === x[1]; });
+        return '<button class="chip" data-cram="' + esc(k) + '">' + (t ? '' : esc(TRACKS[x[0]].short) + ' · ') + esc(x[1]) + ' <span class="num">' + knownIn(cs) + '/' + cs.length + '</span></button>';
+      }).join('') + '</div>' + (freshAny.length > fresh.length ? '<p class="note" style="margin-top:18px">' + plural(freshAny.length - fresh.length, 'card') + ' belong to chapters you have not read yet. Cram a section to see them early.</p>' : '') +
+      '<div style="height:56px"></div></div></div>';
+    $all('[data-tr]', view).forEach(function (b) { b.addEventListener('click', function () { rvTrack = b.getAttribute('data-tr'); renderReview(); }); });
+    var go = $('#rvGo'); go.addEventListener('click', function () { startReview(interleave(due).concat(shuffle(fresh.slice()).slice(0, nNew)), "Today's review", 'spaced'); });
+    var mx = $('#rvMix'); mx.addEventListener('click', function () {
+      var pool = []; readQ.forEach(function (n) { PR[n].recall.forEach(function (q, i) { pool.push('q' + n + '.' + i); }); });
+      pool.sort(function (a, b) { var x = S.srs[a] ? S.srs[a].b : -1, y = S.srs[b] ? S.srs[b].b : -1; return x - y || Math.random() - 0.5; });
+      startReview(interleave(pool.slice(0, 10)), 'Mixed recall', 'mixed');
+    });
+    $all('[data-cram]', view).forEach(function (b) { b.addEventListener('click', function () { var x = b.getAttribute('data-cram').split('|'); startReview(shuffle(cardsOf(x[0]).filter(function (c) { return c.section === x[1]; }).map(function (c) { return c.id; })), x[1], 'cram'); }); });
+  }
+  function renderReviewItem() {
+    var id = RV.q[RV.i], it = ITEMS[id], ch = it.ch != null && CH[it.ch] ? CH[it.ch] : null;
+    var where = esc(TRACKS[it.track].short) + (ch ? ' · ' + esc(ch.title) : it.card ? ' · ' + esc(it.card.section) : '');
+    var head = '<div class="rv-bar"><span><b>' + esc(RV.title) + '</b> · ' + (RV.i + 1) + ' of ' + RV.q.length + '</span><button class="btn btn--sm btn--ghost" id="rvStop">End session</button></div><div class="meter meter--yel"><i style="width:' + pct(RV.i, RV.q.length) + '%"></i></div>';
+    var body;
+    if (it.kind === 'card') {
+      body = '<div class="flash" id="flash" tabindex="0" role="button" aria-label="Show the answer"><div class="sec">' + where + (S.srs[id] ? '' : ' · new') + '</div><div class="q">' + it.card.q + '</div>' +
+        (RV.flipped ? '<div class="a">' + it.card.a + '</div>' : '<div class="small muted" style="margin-top:18px">Answer out loud or on paper first, then show it (Space).</div>') + '</div>' +
+        '<div class="card-actions">' + (RV.flipped ? '<button class="btn" data-g="0">Missed it (1)</button><button class="btn" data-g="1">Got it, with effort (2)</button><button class="btn btn--primary" data-g="2">Knew it (3)</button>' : '<button class="btn btn--primary" id="flip">Show the answer</button>') + '</div>';
+    } else {
+      body = '<div class="rv-q"><div class="sec">' + where + '</div>' + qHtml(it.q, true, '') + '</div><div class="card-actions" id="rvNextBox" hidden><button class="btn btn--primary" id="rvNext">Next (Enter)</button></div>';
+    }
+    view.innerHTML = '<div class="wrap"><div class="rv-wrap rv-wrap--session">' + head + body + '<div style="height:56px"></div></div></div>';
+    $('#rvStop').addEventListener('click', function () { RV.q = RV.q.slice(0, RV.i); renderReview(); });
+    if (it.kind === 'card') {
+      var f = $('#flash'); f.addEventListener('click', function () { if (!RV.flipped) { RV.flipped = true; renderReviewItem(); } });
+      f.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !RV.flipped) { RV.flipped = true; renderReviewItem(); } });
+      var fb = $('#flip'); if (fb) { fb.addEventListener('click', function () { RV.flipped = true; renderReviewItem(); }); fb.focus(); }
+      $all('[data-g]', view).forEach(function (b) { b.addEventListener('click', function () { gradeItem(+b.getAttribute('data-g')); }); });
+      var kb = $('[data-g="2"]'); if (kb) kb.focus();
+    } else {
+      wireQ($('.qz', view), it.q, function (ok, sure) {
+        S.qa[id] = { ok: ok, sure: sure, t: Date.now() }; save();
+        RV.pendingGrade = ok ? (sure === 1 ? 2 : 1) : 0;
+        $('#rvNextBox').hidden = false; $('#rvNext').focus();
+        $('#rvNext').addEventListener('click', function () { gradeItem(RV.pendingGrade); });
+      });
+    }
+  }
+  function gradeItem(g) {
+    var id = RV.q[RV.i];
+    if (RV.mode !== 'cram' || !S.srs[id] || S.srs[id].due <= Date.now() || g === 0) srsGrade(id, g);
+    if (g === 0) { RV.wrong++; if (!RV.seen[id]) RV.q.push(id); } else if (!RV.seen[id]) RV.right++;
+    RV.seen[id] = 1; RV.i++; RV.flipped = false;
+    renderReview();
+  }
+  function renderReviewEnd() {
+    var n = Object.keys(RV.seen).length, cl = calLine();
+    var t = trackFilter(), due = dueIds(t).length;
+    view.innerHTML = '<div class="wrap"><div class="rv-wrap"><header class="page-head"><h1>Session done</h1><div class="hook"><i></i><p>What did that session tell you about what you know?</p></div></header>' +
+      '<div class="rv-stats"><div><b>' + n + '</b><span>items</span></div><div><b>' + RV.right + '</b><span>right first time</span></div><div><b>' + RV.wrong + '</b><span>missed, then repeated</span></div><div><b>' + due + '</b><span>still due</span></div></div>' +
+      '<p>' + (RV.wrong ? 'Missed items were shown again at the end and come back later today, then on a growing schedule. ' : 'Clean run. ') + 'Each item you got right now waits longer before it returns.</p>' +
+      (cl ? '<p class="note rv-cal"><b>Calibration.</b> ' + esc(cl) + '</p>' : '') +
+      '<div class="btn-row"><button class="btn btn--primary" id="rvBack">Back to review</button><a class="btn" href="#dsa">Your learning path</a></div></div></div>';
+    $('#rvBack').addEventListener('click', function () { RV = null; renderReview(); });
   }
   document.addEventListener('keydown', function (e) {
-    if ((location.hash || '') !== '#cards' || e.target.closest('textarea, input, select, .CodeMirror')) return;
-    if (e.key === ' ' && !cardState.flipped) { e.preventDefault(); var fb = $('#flip'); if (fb) fb.click(); }
-    else if ((e.key === 'k' || e.key === 'K') && cardState.flipped) { var kb = $('#knew'); if (kb) kb.click(); }
-    else if ((e.key === 'a' || e.key === 'A') && cardState.flipped) { var ab = $('#again'); if (ab) ab.click(); }
+    if ((location.hash || '') !== '#review' || !RV || RV.i >= RV.q.length || e.target.closest('textarea, input, select, .CodeMirror')) return;
+    var it = ITEMS[RV.q[RV.i]];
+    if (it.kind === 'card') {
+      if ((e.key === ' ' || e.key === 'Enter') && !RV.flipped) { e.preventDefault(); RV.flipped = true; renderReviewItem(); }
+      else if (RV.flipped && (e.key === '1' || e.key === '2' || e.key === '3')) { e.preventDefault(); gradeItem(+e.key - 1); }
+    }
   });
 
   // ---------------------------------------------------------------- playground
