@@ -967,3 +967,5 @@ a.ptile { display: flex; flex-direction: column; gap: 8px; height: 100%; padding
   .ws > .pg { padding-bottom: 32px; }
   .ws .pg__side { display: flex; flex-direction: column; gap: 14px; }
 }
+/* while solving a problem the footer is hidden: the workspace is the whole page */
+body.solving .foot { display: none; }

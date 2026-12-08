@@ -340,6 +340,8 @@
     window.scrollTo(0, 0);
     renderBar();
     if (h === 'practice') h = 'problems';
+    // solving a problem: no footer, so the workspace fits the window and the page does not scroll
+    document.body.classList.toggle('solving', h.indexOf('p-') === 0 && !!idFromHash(h));
     if (h === 'exam') h = 'sets';
     if (h === 'learn') h = S.lastCh != null && CH[S.lastCh] ? CH[S.lastCh].track : 'c';
     if (h === 'c' || h === 'dsa') { setNav(h); return renderTrack(h); }
