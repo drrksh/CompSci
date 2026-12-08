@@ -19,6 +19,8 @@ A learning and problem-solving platform for C programming and data structures. R
 - **Timed sets**: 32 mixed sets with a clock you choose.
 - **Review**: spaced repetition for every card and recall question. Items come back after 1, 3, 7, 16 and 35 days, mixed across topics; missed items return the same day. Confidence ratings track how often "sure" answers are right.
 - **Playground**: run any C program with the same checks as the judge.
+- **Workspace**: problems and the playground fill the screen. Drag the bars between the statement, the editor and the console to resize them (arrow keys work too, double-click resets); the sizes are remembered.
+- **Light and dark themes**: the button at the top right switches between them. The first visit follows your system setting. Dark mode keeps the navy and yellow identity, and every text colour meets WCAG AA contrast.
 
 ## How the DSA track teaches
 

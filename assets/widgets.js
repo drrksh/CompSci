@@ -93,7 +93,7 @@ window.HurdleWidgets = {
         for (const ch of [p.t.l, p.t.r]) if (ch) { const b = P.get(ch); e += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--muted)" stroke-width="2"/>`; }
         const bf = ht(p.t.l) - ht(p.t.r), bad = Math.abs(bf) > 1;
         const vn = vis.get(p.t), isCur = walk && walk.i > 0 && walk.steps[walk.i - 1].node === p.t;
-        c += `<circle cx="${a.x}" cy="${a.y}" r="${r}" fill="${vn ? 'var(--blue)' : bad ? '#FCE4E6' : 'var(--yel)'}" stroke="${isCur || bad ? 'var(--red)' : 'var(--navy)'}" stroke-width="${isCur ? 4 : 2.5}"/>` + svgText(a.x, a.y, p.t.k, { s: r > 13 ? 13 : 11, b: 1, f: '#0A0D2E' });
+        c += `<circle cx="${a.x}" cy="${a.y}" r="${r}" fill="${vn ? 'var(--nblue)' : bad ? 'var(--nred)' : 'var(--yel)'}" stroke="${isCur || bad ? 'var(--red)' : 'var(--navy)'}" stroke-width="${isCur ? 4 : 2.5}"/>` + svgText(a.x, a.y, p.t.k, { s: r > 13 ? 13 : 11, b: 1, f: '#0A0D2E' });
         if (vn && walk.kind !== 'find') c += svgText(a.x - r - 3, a.y - r + 1, vn, { a: 'end', s: 11, b: 1, f: 'var(--gold)' });
         if (n <= 20 && W > 420) c += svgText(a.x + r + 3, a.y - r + 2, (bf > 0 ? '+' : '') + bf, { a: 'start', s: 11, f: bad ? 'var(--red)' : 'var(--muted)' });
       }
@@ -217,7 +217,7 @@ window.HurdleWidgets = {
       }
       for (let i = 0; i < NV; i++) {
         const v = (st.vis || []).includes(i), cur = st.cur === i;
-        s += `<circle cx="${X(i)}" cy="${Y(i)}" r="17" fill="${cur ? 'var(--yel)' : v ? '#DCE3F2' : 'var(--bg)'}" stroke="${cur ? 'var(--red)' : 'var(--navy)'}" stroke-width="${cur ? 4 : 2.5}"/>` + svgText(X(i), Y(i), i, { b: 1, f: v || cur ? '#0A0D2E' : 'var(--ink)' });
+        s += `<circle cx="${X(i)}" cy="${Y(i)}" r="17" fill="${cur ? 'var(--yel)' : v ? 'var(--nblue)' : 'var(--bg)'}" stroke="${cur ? 'var(--red)' : 'var(--navy)'}" stroke-width="${cur ? 4 : 2.5}"/>` + svgText(X(i), Y(i), i, { b: 1, f: v || cur ? '#0A0D2E' : 'var(--ink)' });
       }
       gSvg.innerHTML = s;
       $('gOut').innerHTML = `<b>Step ${gi + 1} of ${gSteps.length}</b> · ${esc(st.text || '')}<br><span class="note">Yellow: current vertex. Blue: visited or finished. Thick edges: tree built so far${$('gAlg').value === 'kru' ? '; red: edge being considered' : ''}.</span>`;
@@ -371,7 +371,7 @@ window.HurdleWidgets = {
       const cells = [...Array(M).keys()].map(i => {
         const v = mode === 'chn' ? (chains[i].length ? chains[i].join(' → ') : '') : (tab[i] === null ? '' : tab[i]);
         const on = i === lastSlot;
-        return `<td style="text-align:center;min-width:${mode === 'chn' ? 90 : 46}px;border:1px solid var(--rule);background:${on ? 'var(--yel)' : v !== '' ? 'var(--blue)' : 'transparent'};color:${on || v !== '' ? '#0A0D2E' : 'var(--muted)'};font-variant-numeric:tabular-nums">${esc(v === '' ? '·' : v)}</td>`;
+        return `<td style="text-align:center;min-width:${mode === 'chn' ? 90 : 46}px;border:1px solid var(--rule);background:${on ? 'var(--yel)' : v !== '' ? 'var(--nblue)' : 'transparent'};color:${on || v !== '' ? '#0A0D2E' : 'var(--muted)'};font-variant-numeric:tabular-nums">${esc(v === '' ? '·' : v)}</td>`;
       }).join('');
       $('xTab').innerHTML = `<table style="width:auto;min-width:100%"><thead><tr>${[...Array(M).keys()].map(i => `<th class="n" style="text-align:center">${i}</th>`).join('')}</tr></thead><tbody><tr>${cells}</tr></tbody></table>`;
       $('xOut').innerHTML = `<b>N</b> ${N} · <b>load factor α</b> = ${N}/11 = ${(N / M).toFixed(2)}${xlog ? '<br>' + esc(xlog) : ''}`;
@@ -466,8 +466,8 @@ window.HurdleWidgets = {
       for (const nd of rNodes) {
         const s0 = st.get(nd.id); if (!s0) continue;
         const cur = e && e.id === nd.id, w = Math.max(24, Math.min(colW - 3, nd.short.length * 7.4 + 12));
-        const fill = s0 === 'active' ? 'var(--yel)' : nd.memo ? '#fff' : 'var(--blue)';
-        s += `<rect x="${X(nd) - w / 2}" y="${Y(nd) - 12}" width="${w}" height="24" rx="7" fill="${fill}" stroke="${cur ? 'var(--red)' : 'var(--navy)'}" stroke-width="${cur ? 3 : 1.6}"${nd.memo ? ' stroke-dasharray="4 3"' : ''}/>` + svgText(X(nd), Y(nd), nd.short, { s: 12, b: 1, f: '#0A0D2E' });
+        const fill = s0 === 'active' ? 'var(--yel)' : nd.memo ? 'var(--card)' : 'var(--nblue)';
+        s += `<rect x="${X(nd) - w / 2}" y="${Y(nd) - 12}" width="${w}" height="24" rx="7" fill="${fill}" stroke="${cur ? 'var(--red)' : 'var(--navy)'}" stroke-width="${cur ? 3 : 1.6}"${nd.memo ? ' stroke-dasharray="4 3"' : ''}/>` + svgText(X(nd), Y(nd), nd.short, { s: 12, b: 1, f: fill === 'var(--card)' ? 'var(--ink)' : '#0A0D2E' });
         if (s0 === 'done' && nd.ret !== null && colW >= 22) s += svgText(X(nd), Y(nd) + 21, '=' + nd.ret, { s: 11, f: 'var(--gold)', b: 1 });
       }
       svg.innerHTML = s;
@@ -664,7 +664,7 @@ window.HurdleWidgets = {
         const p = P.get(t);
         if (t.sub) { s += `<polygon points="${p.x},${p.y - 14} ${p.x - 20},${p.y + 18} ${p.x + 20},${p.y + 18}" fill="var(--surface)" stroke="var(--rule2)" stroke-width="2"/>` + svgText(p.x, p.y + 7, t.sub, { s: 12, f: 'var(--body)' }); continue; }
         const b = obf(t), bad = Math.abs(b) > 1;
-        s += `<g data-k="${t.k}" style="cursor:pointer"><circle cx="${p.x}" cy="${p.y}" r="19" fill="${bad ? 'var(--red1)' : 'var(--yel)'}" stroke="${bad ? 'var(--red)' : 'var(--navy)'}" stroke-width="2.5"/>` + svgText(p.x, p.y, t.k, { s: 13, b: 1, f: '#0A0D2E' }) + '</g>';
+        s += `<g data-k="${t.k}" style="cursor:pointer"><circle cx="${p.x}" cy="${p.y}" r="19" fill="${bad ? 'var(--nred)' : 'var(--yel)'}" stroke="${bad ? 'var(--red)' : 'var(--navy)'}" stroke-width="2.5"/>` + svgText(p.x, p.y, t.k, { s: 13, b: 1, f: '#0A0D2E' }) + '</g>';
         if (t.k === sel) s += `<circle cx="${p.x}" cy="${p.y}" r="25" fill="none" stroke="var(--gold)" stroke-width="2" stroke-dasharray="5 4"/>`;
         s += svgText(p.x + 25, p.y - 18, (b > 0 ? '+' : '') + b, { a: 'start', s: 12, b: 1, f: bad ? 'var(--red)' : 'var(--muted)' });
       }
@@ -697,11 +697,11 @@ window.HurdleWidgets = {
     function drawP() {
       const dir = pDir(), svg = $('pSvg'), W = svg.clientWidth, H = svg.clientHeight, m = 24;
       const X = i => m + PP[i][0] * (W - 2 * m), Y = i => m + PP[i][1] * (H - 2 * m);
-      let s = '<defs><marker id="pArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0A0D2E"/></marker></defs>';
+      let s = '<defs><marker id="pArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--navy)"/></marker></defs>';
       for (let a = 0; a < PV; a++) for (let b = 0; b < PV; b++) {
         if (!pm[a][b] || (!dir && b < a) || (dir && pm[b][a] && b < a)) continue;
         const both = dir && pm[b][a], dx = X(b) - X(a), dy = Y(b) - Y(a), L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, r = 19;
-        s += `<line x1="${X(a) + ux * r}" y1="${Y(a) + uy * r}" x2="${X(b) - ux * r}" y2="${Y(b) - uy * r}" stroke="#0A0D2E" stroke-width="2.5"${dir ? ' marker-end="url(#pArr)"' : ''}${both ? ' marker-start="url(#pArr)"' : ''}/>`;
+        s += `<line x1="${X(a) + ux * r}" y1="${Y(a) + uy * r}" x2="${X(b) - ux * r}" y2="${Y(b) - uy * r}" stroke="var(--navy)" stroke-width="2.5"${dir ? ' marker-end="url(#pArr)"' : ''}${both ? ' marker-start="url(#pArr)"' : ''}/>`;
       }
       for (let i = 0; i < PV; i++) s += `<circle cx="${X(i)}" cy="${Y(i)}" r="17" fill="var(--yel)" stroke="var(--navy)" stroke-width="2.5"/>` + svgText(X(i), Y(i), i, { b: 1, f: '#0A0D2E' });
       svg.innerHTML = s;
@@ -757,9 +757,9 @@ window.HurdleWidgets = {
       const st = kSteps[ki]; if (!st) return;
       const svg = $('kSvg'), W = svg.clientWidth, H = svg.clientHeight, m = 28;
       const X = i => m + KP[i][0] * (W - 2 * m), Y = i => m + KP[i][1] * (H - 2 * m), r = 19;
-      let s = '<defs><marker id="kArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0A0D2E"/></marker><marker id="kArrF" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#D5D8DE"/></marker></defs>';
+      let s = '<defs><marker id="kArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--navy)"/></marker><marker id="kArrF" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--rule2)"/></marker></defs>';
       kEdges.forEach(([a, b], i) => {
-        const gone = st.removed.has(i), col = gone ? '#D5D8DE' : '#0A0D2E', mk = gone ? 'kArrF' : 'kArr', dash = gone ? ' stroke-dasharray="5 5"' : '';
+        const gone = st.removed.has(i), col = gone ? 'var(--rule2)' : 'var(--navy)', mk = gone ? 'kArrF' : 'kArr', dash = gone ? ' stroke-dasharray="5 5"' : '';
         if (a === 6 && b === 1) {
           const x1 = X(6), y1 = Y(6) + r, x2 = X(1) + r * .7, y2 = Y(1) + r * .7, cy = H - 4;
           s += `<path d="M${x1},${y1} C${x1},${cy} ${X(1) + 60},${cy} ${x2},${y2}" fill="none" stroke="${gone ? col : 'var(--red)'}" stroke-width="2.5"${dash} marker-end="url(#${mk})"/>`;
@@ -770,7 +770,7 @@ window.HurdleWidgets = {
       });
       for (let v = 0; v < 7; v++) {
         const done = st.out.includes(v), ready = st.ready.includes(v), cur = st.cur === v;
-        s += `<circle cx="${X(v)}" cy="${Y(v)}" r="${r}" fill="${done ? 'var(--blue)' : ready ? 'var(--yel)' : '#fff'}" stroke="${cur ? 'var(--red)' : 'var(--navy)'}" stroke-width="${cur ? 4 : 2.5}"/>` + svgText(X(v), Y(v), v, { b: 1, f: '#0A0D2E' });
+        s += `<circle cx="${X(v)}" cy="${Y(v)}" r="${r}" fill="${done ? 'var(--nblue)' : ready ? 'var(--yel)' : 'var(--card)'}" stroke="${cur ? 'var(--red)' : 'var(--navy)'}" stroke-width="${cur ? 4 : 2.5}"/>` + svgText(X(v), Y(v), v, { b: 1, f: done || ready ? '#0A0D2E' : 'var(--ink)' });
         if (!done) s += svgText(X(v), Y(v) - r - 9, 'in ' + st.indeg[v], { s: 11, f: 'var(--gold)', b: 1 });
       }
       svg.innerHTML = s;
@@ -827,8 +827,8 @@ window.HurdleWidgets = {
       for (const t of nodes) for (const k of t.kids.values()) s += `<line x1="${X(t)}" y1="${Y(t)}" x2="${X(k)}" y2="${Y(k)}" stroke="${yPath.has(k) ? 'var(--red)' : 'var(--rule2)'}" stroke-width="${yPath.has(k) ? 3 : 2}"/>`;
       for (const t of nodes) {
         const on = yPath.has(t), sub = ySub.has(t);
-        if (t === troot) { s += `<rect x="${X(t) - 22}" y="${Y(t) - 12}" width="44" height="24" rx="7" fill="#fff" stroke="${on ? 'var(--red)' : 'var(--navy)'}" stroke-width="${on ? 3 : 1.6}"/>` + svgText(X(t), Y(t), 'root', { s: 11, f: 'var(--muted)' }); continue; }
-        s += `<circle cx="${X(t)}" cy="${Y(t)}" r="${r}" fill="${t.fin ? 'var(--yel)' : sub ? 'var(--blue)' : '#fff'}" stroke="${on ? 'var(--red)' : 'var(--navy)'}" stroke-width="${on ? 3 : t.fin ? 2.5 : 1.6}"/>` + svgText(X(t), Y(t), t.ch, { s: 13, b: 1, f: '#0A0D2E' });
+        if (t === troot) { s += `<rect x="${X(t) - 22}" y="${Y(t) - 12}" width="44" height="24" rx="7" fill="var(--card)" stroke="${on ? 'var(--red)' : 'var(--navy)'}" stroke-width="${on ? 3 : 1.6}"/>` + svgText(X(t), Y(t), 'root', { s: 11, f: 'var(--muted)' }); continue; }
+        s += `<circle cx="${X(t)}" cy="${Y(t)}" r="${r}" fill="${t.fin ? 'var(--yel)' : sub ? 'var(--nblue)' : 'var(--card)'}" stroke="${on ? 'var(--red)' : 'var(--navy)'}" stroke-width="${on ? 3 : t.fin ? 2.5 : 1.6}"/>` + svgText(X(t), Y(t), t.ch, { s: 13, b: 1, f: t.fin || sub ? '#0A0D2E' : 'var(--ink)' });
       }
       if (!troot.kids.size) s += svgText(W / 2, H / 2, 'Empty trie. Insert a word.', { f: 'var(--muted)' });
       svg.innerHTML = s;

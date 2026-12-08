@@ -15,7 +15,7 @@
 
   // ---------------------------------------------------------------- storage (this browser only)
   var KEY = 'hurdle.v1';
-  var S = { solved: {}, tried: {}, best: {}, drafts: {}, last: null, known: {}, playground: null, read: {}, lastCh: null, starred: {}, highlights: {}, set: null, setBest: {}, cardsV: 0, srs: {}, srsV: 0, qa: {}, pre: {}, built: {}, rbest: {}, cal: { sr: 0, sw: 0, ur: 0, uw: 0 } };
+  var S = { solved: {}, tried: {}, best: {}, drafts: {}, last: null, known: {}, playground: null, read: {}, lastCh: null, starred: {}, highlights: {}, set: null, setBest: {}, cardsV: 0, srs: {}, srsV: 0, qa: {}, pre: {}, built: {}, rbest: {}, cal: { sr: 0, sw: 0, ur: 0, uw: 0 }, layout: {} };
   try { var saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved) Object.keys(S).forEach(function (k) { if (saved[k] !== undefined && saved[k] !== null) S[k] = saved[k]; }); } catch (e) { }
   // flashcards used to be keyed by position; key them by id now
   if (S.cardsV !== 2) {
@@ -49,6 +49,79 @@
   function reduceMotion() { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
   function pct(a, b) { return b ? Math.round(100 * a / b) : 0; }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  // ---------------------------------------------------------------- theme
+  // The head script already set data-theme before first paint; this keeps the
+  // toggle, the browser bar colour and the system setting in step.
+  var THEME_KEY = 'hurdle.theme', darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function sysTheme() { return darkMq && darkMq.matches ? 'dark' : 'light'; }
+  function curTheme() { return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'; }
+  function storedTheme() { try { var t = localStorage.getItem(THEME_KEY); return t === 'dark' || t === 'light' ? t : null; } catch (e) { return null; } }
+  function paintTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    var b = $('#themeBtn'); if (b) { b.setAttribute('aria-pressed', String(t === 'dark')); b.title = t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'; }
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'dark' ? '#0b0e22' : '#ffe102');
+  }
+  function setTheme(t) {
+    // choosing the same theme as the system clears the override, so the page follows the system again
+    try { if (t === sysTheme()) localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, t); } catch (e) { }
+    if (document.startViewTransition && !reduceMotion()) document.startViewTransition(function () { paintTheme(t); }); else paintTheme(t);
+  }
+  paintTheme(storedTheme() || sysTheme());
+  (function () {
+    var b = $('#themeBtn'); if (b) b.addEventListener('click', function () { setTheme(curTheme() === 'dark' ? 'light' : 'dark'); });
+    if (!darkMq) return;
+    var onSys = function () { if (!storedTheme()) paintTheme(sysTheme()); };
+    if (darkMq.addEventListener) darkMq.addEventListener('change', onSys); else if (darkMq.addListener) darkMq.addListener(onSys);
+  })();
+
+  // ---------------------------------------------------------------- resizable panes
+  // o: axis 'x' or 'y'; host gets the CSS variable o.prop; ref is measured; for 'y' the size is
+  // measured from the bottom of ref unless o.fromTop. Sizes are percentages kept in S.layout[o.key].
+  function splitter(g, o) {
+    if (!g) return;
+    function get() { var v = S.layout && S.layout[o.key]; return typeof v === 'number' ? v : o.def; }
+    function apply(v, keep) {
+      v = Math.max(o.min, Math.min(o.max, Math.round(v * 10) / 10));
+      o.host.style.setProperty(o.prop, v + '%');
+      g.setAttribute('aria-valuenow', String(Math.round(v)));
+      if (keep) { S.layout = S.layout || {}; S.layout[o.key] = v; save(); }
+      if (o.onChange) o.onChange();
+      return v;
+    }
+    g.setAttribute('aria-valuemin', String(o.min)); g.setAttribute('aria-valuemax', String(o.max));
+    apply(get(), false);
+    g.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      try { g.setPointerCapture(e.pointerId); } catch (x) { }
+      g.classList.add('drag'); document.body.classList.add('resizing', o.axis === 'x' ? 'resizing--v' : 'resizing--h');
+      var r = o.ref.getBoundingClientRect(), last = get(), raf = 0;
+      function mv(ev) {
+        last = o.axis === 'x' ? (ev.clientX - r.left) / r.width * 100 : o.fromTop ? (ev.clientY - r.top) / r.height * 100 : (r.bottom - ev.clientY) / r.height * 100;
+        if (!raf) raf = requestAnimationFrame(function () { raf = 0; apply(last, false); });
+      }
+      function up() {
+        g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
+        if (raf) cancelAnimationFrame(raf);
+        g.classList.remove('drag'); document.body.classList.remove('resizing', 'resizing--v', 'resizing--h');
+        apply(last, true);
+      }
+      g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+    });
+    g.addEventListener('keydown', function (e) {
+      var k = e.key, d = 0, step = e.shiftKey ? 10 : 2;
+      if (o.axis === 'x') d = k === 'ArrowRight' ? 1 : k === 'ArrowLeft' ? -1 : 0;
+      else d = k === 'ArrowDown' ? (o.fromTop ? 1 : -1) : k === 'ArrowUp' ? (o.fromTop ? -1 : 1) : 0;
+      if (d) { e.preventDefault(); apply(get() + d * step, true); }
+      else if (k === 'Home') { e.preventDefault(); apply(o.min, true); }
+      else if (k === 'End') { e.preventDefault(); apply(o.max, true); }
+    });
+    g.addEventListener('dblclick', function () { apply(o.def, true); });
+  }
+  function gutter(id, axis, label) {
+    return '<div class="gutter gutter--' + (axis === 'x' ? 'v' : 'h') + '" id="' + id + '" role="separator" tabindex="0" aria-orientation="' + (axis === 'x' ? 'vertical' : 'horizontal') + '" aria-label="' + label + '" title="Drag to resize. Double-click to reset."></div>';
+  }
+
   var ARROW = '<svg class="arr" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var SEARCH_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   function probsOf(track) { return PROBLEMS.filter(function (p) { return !track || p.track === track; }); }
@@ -726,7 +799,7 @@
     var list = PROBLEMS.filter(function (p) { return match(p); });
     var rows = list.map(function (p) {
       var best = S.best[p.id] !== undefined && !S.solved[p.id] ? ' <span class="small muted">best ' + Math.round(S.best[p.id] * 100) + '%</span>' : '';
-      return '<tr><td class="stc">' + starBtn(p.id) + statusDot(p.id) + '</td><td><a class="t" href="#' + hashOf(p.id) + '">' + esc(p.title) + '</a>' + best + '<div class="id">' + esc(p.id) + '</div></td><td><span class="tag">' + esc(p.category) + '</span>' + (F.track === 'all' ? ' <span class="tag" style="background:#fff">' + esc(TRACKS[p.track].short) + '</span>' : '') + '</td><td><span class="lvl lvl--' + p.difficulty + '">' + p.difficulty + '</span></td><td class="r">' + p.minutes + ' min</td><td class="r c-tests">' + p.tests.length + ' tests</td></tr>';
+      return '<tr><td class="stc">' + starBtn(p.id) + statusDot(p.id) + '</td><td><a class="t" href="#' + hashOf(p.id) + '">' + esc(p.title) + '</a>' + best + '<div class="id">' + esc(p.id) + '</div></td><td><span class="tag">' + esc(p.category) + '</span>' + (F.track === 'all' ? ' <span class="tag" style="background:var(--card)">' + esc(TRACKS[p.track].short) + '</span>' : '') + '</td><td><span class="lvl lvl--' + p.difficulty + '">' + p.difficulty + '</span></td><td class="r">' + p.minutes + ' min</td><td class="r c-tests">' + p.tests.length + ' tests</td></tr>';
     }).join('');
     var empty = F.status === 'starred' ? 'No starred problems match. Tap the star next to any problem to keep it here.' : 'No problems match these filters.';
     view.innerHTML = '<div class="wrap"><header class="page-head"><h1>Problems</h1><div class="hook"><i></i><p>Which problem should you solve next?</p></div></header>' +
@@ -757,9 +830,9 @@
     var slot = setSlot(pid);
     var banner = slot ? '<div class="set-banner">' + esc(SET_BY_ID[S.set.id].name) + ' · problem ' + (slot.i + 1) + ' of ' + slot.n + ' · <span class="clock" data-clock>' + fmtClock(setLeft()) + '</span> left<a class="link" href="#sets">Set overview</a></div>' : '';
     var trackProbs = probsOf(p.track), i = trackProbs.indexOf(p);
-    view.innerHTML = '<div class="wrap">' + banner + '<nav class="crumbs" aria-label="Breadcrumb"><a href="#' + p.track + '">' + esc(T.name) + '</a><span aria-hidden="true">/</span><a href="#problems" id="crumbCat">' + esc(p.category) + '</a><span aria-hidden="true">/</span><span>' + esc(p.title) + '</span></nav>' +
-      '<div class="split"><section class="statement" aria-label="Problem statement">' +
-      '<div class="file">' + esc(p.id) + '.c</div><div class="ptitle"><h1>' + esc(p.title) + '</h1>' + starBtn(p.id) + '</div>' +
+    view.innerHTML = '<div class="wrap wrap--ws"><div class="ws">' + banner +
+      '<div class="split" id="split"><section class="statement" aria-label="Problem statement">' +
+      '<nav class="crumbs" aria-label="Breadcrumb"><a href="#' + p.track + '">' + esc(T.name) + '</a><span aria-hidden="true">/</span><a href="#problems" id="crumbCat">' + esc(p.category) + '</a><span aria-hidden="true">/</span><span>' + esc(p.title) + '</span></nav><div class="ptitle"><h1>' + esc(p.title) + '</h1>' + starBtn(p.id) + '</div>' +
       '<div class="pmeta">' + levelTag(p.difficulty) + '<span class="tag">' + esc(p.category) + '</span><span class="tag">' + p.minutes + ' min target</span><span class="tag">' + plural(p.tests.length, 'test') + '</span>' + (p.kind === 'function' ? '<span class="tag">write a function</span>' : '<span class="tag">whole program</span>') + (p.leakCheck ? '<span class="tag">leak check</span>' : '') + '</div>' +
       p.statement +
       (p.restrictions.length ? '<h3>Restrictions</h3><ul class="restrict">' + p.restrictions.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>' : '') +
@@ -768,11 +841,11 @@
       '<h3>Hints</h3>' + hints +
       '<details class="hint"><summary>Model solution (open after a real attempt)</summary><p class="small muted">Read it, close it, then write it again from memory.</p><pre class="box" id="solPre"></pre></details>' +
       (refs ? '<h3>Theory</h3><p class="ref">' + refs + '</p>' : '') +
-      '</section><section class="ide" aria-label="Editor"><div class="ed-card"><div class="toolbar"><span class="file">' + esc(p.id) + '.c</span><button class="btn btn--sm btn--ghost" id="resetBtn">Reset</button><button class="btn btn--sm" id="runBtn" title="Run with the input box (Ctrl+Enter)">Run</button><button class="btn btn--sm btn--primary" id="submitBtn" title="Judge on every test (Ctrl+Shift+Enter)">Submit</button></div><div id="edHost"></div></div>' +
-      '<div class="console"><div class="tabs" role="tablist"><button role="tab" data-t="input" aria-selected="true">Input</button><button role="tab" data-t="output" aria-selected="false">Output</button><button role="tab" data-t="verdict" aria-selected="false">Verdict</button></div>' +
-      '<div class="tabpane" id="pane-input"><textarea class="stdin" id="stdin" spellcheck="false" aria-label="Program input"></textarea><div class="small muted" style="margin-top:8px"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs with this input. <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Enter</kbd> submits. Leave it empty to send end of input straight away.</div></div>' +
+      '</section>' + gutter('gutV', 'x', 'Resize the statement and the editor') + '<section class="ide" id="ide" aria-label="Editor"><div class="ed-card"><div class="toolbar"><span class="file">' + esc(p.id) + '.c</span><button class="btn btn--sm btn--ghost" id="resetBtn">Reset</button><button class="btn btn--sm" id="runBtn" title="Run with the input box (Ctrl+Enter)">Run</button><button class="btn btn--sm btn--primary" id="submitBtn" title="Judge on every test (Ctrl+Shift+Enter)">Submit</button></div><div id="edHost" class="ed-host"></div></div>' +
+      gutter('gutH', 'y', 'Resize the editor and the console') + '<div class="console"><div class="tabs" role="tablist"><button role="tab" data-t="input" aria-selected="true">Input</button><button role="tab" data-t="output" aria-selected="false">Output</button><button role="tab" data-t="verdict" aria-selected="false">Verdict</button></div>' +
+      '<div class="tabpane tabpane--in" id="pane-input"><textarea class="stdin" id="stdin" spellcheck="false" aria-label="Program input"></textarea><div class="small muted" style="margin-top:8px"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs with this input. <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Enter</kbd> submits. Leave it empty to send end of input straight away.</div></div>' +
       '<div class="tabpane" id="pane-output" hidden><div class="empty">Run your code to see its output here.</div></div>' +
-      '<div class="tabpane" id="pane-verdict" hidden><div class="empty">Submit to judge your code on all ' + p.tests.length + ' tests.</div></div></div></section></div></div>';
+      '<div class="tabpane" id="pane-verdict" hidden><div class="empty">Submit to judge your code on all ' + p.tests.length + ' tests.</div></div></div></section></div></div></div>';
     var sol = $('#solPre'); sol.textContent = p.solution; highlight(sol);
     $('#crumbCat').addEventListener('click', function () { F.track = p.track; F.cat = p.category; F.level = 'All'; F.status = 'any'; F.q = ''; });
     $all('[data-copy]', view).forEach(function (b) { b.addEventListener('click', function () { copyText(samples[+b.getAttribute('data-copy')].input, b); }); });
@@ -784,6 +857,8 @@
       'Shift-Ctrl-Enter': function () { doSubmit(); }, 'Shift-Cmd-Enter': function () { doSubmit(); }
     });
     cm.on('change', function () { S.drafts[pid] = cm.getValue(); save(); clearErr(cm); });
+    splitter($('#gutV'), { axis: 'x', host: $('#split'), ref: $('#split'), key: 'lw', prop: '--lw', def: 40, min: 24, max: 68, onChange: function () { cm.refresh(); } });
+    splitter($('#gutH'), { axis: 'y', host: $('#ide'), ref: $('#ide'), key: 'ch', prop: '--ch', def: 30, min: 14, max: 72, onChange: function () { cm.refresh(); } });
     function tab(t) { $all('.tabs button', view).forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-t') === t); }); ['input', 'output', 'verdict'].forEach(function (x) { $('#pane-' + x).hidden = x !== t; }); }
     $all('.tabs button', view).forEach(function (b) { b.addEventListener('click', function () { tab(b.getAttribute('data-t')); }); });
     var confirmReset = false;
@@ -1405,11 +1480,16 @@
   var PG_DEFAULT = '#include <stdio.h>\n\nint main(void) {\n    int n;\n    printf("Enter a number: ");\n    if (scanf("%d", &n) != 1) {\n        printf("Invalid number\\n");\n        return 0;\n    }\n    for (int i = 1; i <= n; i++) {\n        printf("%d squared is %d\\n", i, i * i);\n    }\n    return 0;\n}\n';
   function renderPlayground() {
     document.title = 'Playground · Hurdle';
-    view.innerHTML = '<div class="wrap"><header class="page-head"><h1>Playground</h1><div class="hook"><i></i><p>What does this code actually do when it runs?</p></div><p class="lead" style="margin-top:16px">Write any C program and run it with the same checks as the judge: NULL pointers, array bounds, uninitialised values, use after free, double free and leaks.</p></header>' +
-      '<div class="pg"><div class="ed-card"><div class="toolbar"><span class="file">main.c</span><button class="btn btn--sm btn--ghost" id="pgReset">New program</button><button class="btn btn--sm btn--primary" id="pgRun">Run</button></div><div id="pgHost"></div></div>' +
-      '<div style="display:flex;flex-direction:column;gap:14px;min-width:0"><div class="console"><div class="tabs"><button aria-selected="true">Input</button></div><div class="tabpane"><textarea class="stdin" id="pgIn" spellcheck="false" aria-label="Program input">5\n</textarea></div></div><div class="console"><div class="tabs"><button aria-selected="true">Output</button></div><div class="tabpane" id="pgOut"><div class="empty">Press Run, or Ctrl + Enter.</div></div></div></div></div></div>';
+    view.innerHTML = '<div class="wrap wrap--ws"><div class="ws"><header class="ws-head"><h1>Playground</h1><div class="hook"><i></i><p>What does this code actually do when it runs?</p></div></header>' +
+      '<div class="pg" id="pgSplit"><div class="ed-card"><div class="toolbar"><span class="file">main.c</span><button class="btn btn--sm btn--ghost" id="pgReset">New program</button><button class="btn btn--sm btn--primary" id="pgRun" title="Run (Ctrl+Enter)">Run</button></div><div id="pgHost" class="ed-host"></div></div>' +
+      gutter('pgGutV', 'x', 'Resize the editor and the input and output panes') +
+      '<div class="pg__side" id="pgSide"><div class="console"><div class="tabs"><button aria-selected="true">Input</button></div><div class="tabpane tabpane--in"><textarea class="stdin" id="pgIn" spellcheck="false" aria-label="Program input">5\n</textarea><p class="small muted">Write any C program and run it with the same checks as the judge: NULL pointers, array bounds, uninitialised values, use after free, double free and leaks.</p></div></div>' +
+      gutter('pgGutH', 'y', 'Resize the input and output panes') +
+      '<div class="console console--out"><div class="tabs"><button aria-selected="true">Output</button></div><div class="tabpane" id="pgOut"><div class="empty">Press Run, or Ctrl + Enter.</div></div></div></div></div></div></div>';
     var cm = makeEditor($('#pgHost'), S.playground || PG_DEFAULT, { 'Ctrl-Enter': function () { go(); }, 'Cmd-Enter': function () { go(); } });
     cm.on('change', function () { S.playground = cm.getValue(); save(); clearErr(cm); });
+    splitter($('#pgGutV'), { axis: 'x', host: $('#pgSplit'), ref: $('#pgSplit'), key: 'pw', prop: '--lw', def: 62, min: 34, max: 78, onChange: function () { cm.refresh(); } });
+    splitter($('#pgGutH'), { axis: 'y', host: $('#pgSide'), ref: $('#pgSide'), key: 'pi', prop: '--ch', def: 34, min: 14, max: 80, fromTop: true });
     var running = false;
     function go() { if (running) return; running = true; clearErr(cm); $('#pgOut').innerHTML = '<div class="verdict v-RUN"><span class="spinner"></span> Running…</div>'; runCode(cm.getValue(), $('#pgIn').value, function (r) { running = false; showRun($('#pgOut'), r, cm); }); }
     $('#pgRun').addEventListener('click', go);
